@@ -1,5 +1,8 @@
 # Twiggy Genie agent plan
 
+For shipped behavior and known differences from these proposals, consult the
+[implementation tracker](tracker.md) and [architecture](../ARCHITECTURE.md).
+
 Use this with [AGENTS.md](../AGENTS.md). Start at [work assignments](#work-assignments)
 for ownership, [work order](#work-order) for prerequisites, or
 [acceptance checks](#acceptance-checks) for evidence. This is a plan for future

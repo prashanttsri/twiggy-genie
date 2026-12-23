@@ -2,7 +2,7 @@ FROM python:3.14-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY core.py api.py genie.py ./
+COPY core.py api.py genie.py language.py ./
 COPY data ./data
 COPY web ./web
 ENV TWIGGY_DB=/var/lib/twiggy/store.sqlite

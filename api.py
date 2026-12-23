@@ -16,8 +16,24 @@ from pydantic import BaseModel, Field
 import core
 
 owner = ContextVar("owner")
-allowed = ["localhost:*","127.0.0.1:*","[::1]:*",*filter(None,os.getenv("TWIGGY_HOSTS","").split(","))]
-mcp = FastMCP("Twiggy", stateless_http=True, transport_security=TransportSecuritySettings(allowed_hosts=allowed,allowed_origins=["http://localhost:*","http://127.0.0.1:*",*["https://"+h for h in allowed[3:]]]))
+allowed = [
+    "localhost:*",
+    "127.0.0.1:*",
+    "[::1]:*",
+    *filter(None, os.getenv("TWIGGY_HOSTS", "").split(",")),
+]
+mcp = FastMCP(
+    "Twiggy",
+    stateless_http=True,
+    transport_security=TransportSecuritySettings(
+        allowed_hosts=allowed,
+        allowed_origins=[
+            "http://localhost:*",
+            "http://127.0.0.1:*",
+            *["https://" + h for h in allowed[3:]],
+        ],
+    ),
+)
 transport = mcp.streamable_http_app()
 
 
@@ -86,56 +102,74 @@ class Placement(BaseModel):
 
 
 def run(name, args, model):
-    return model.model_validate(core.operate(owner.get(),name,args))
+    return model.model_validate(core.operate(owner.get(), name, args))
 
 
 @mcp.tool()
-def search_restaurants(city: str | None=None,cuisine: str | None=None,veg: bool=False,maxPrice: int | None=None,minRating: float | None=None,maxEta: int | None=None,minSpice: int=0,exclude: list[str] | None=None) -> Results:
+def search_restaurants(
+    city: str | None = None,
+    cuisine: str | None = None,
+    veg: bool = False,
+    maxPrice: int | None = None,
+    minRating: float | None = None,
+    maxEta: int | None = None,
+    minSpice: int = 0,
+    exclude: list[str] | None = None,
+) -> Results:
     """Find open restaurants with at least one eligible dish matching all filters."""
-    return run("search_restaurants",locals(),Results)
+    return run("search_restaurants", locals(), Results)
 
 
 @mcp.tool()
 def get_menu(restaurantId: str) -> Menu:
     """Read the eligible menu with prices, tags, spice and estimated minutes."""
-    return run("get_menu",locals(),Menu)
+    return run("get_menu", locals(), Menu)
 
 
 @mcp.tool()
-def add_to_cart(dishId: str,quantity: int=1,mode: Literal["add","set","replace","remove"]="add",oldDishId: str | None=None) -> Cart:
+def add_to_cart(
+    dishId: str,
+    quantity: int = 1,
+    mode: Literal["add", "set", "replace", "remove"] = "add",
+    oldDishId: str | None = None,
+) -> Cart:
     """Change a cart line or atomically replace oldDishId with dishId."""
-    return run("add_to_cart",locals(),Cart)
+    return run("add_to_cart", locals(), Cart)
 
 
 @mcp.tool()
 def view_cart() -> Cart:
     """Read current user's cart."""
-    return run("view_cart",{},Cart)
+    return run("view_cart", {}, Cart)
 
 
 @mcp.tool()
 def preview_order() -> Preview:
     """Display items and total and ask for affirmative consent before placement."""
-    return run("preview_order",{},Preview)
+    return run("preview_order", {}, Preview)
 
 
 @mcp.tool()
-def place_order(confirmationId: str,challengeResponse: str | None=None) -> Placement:
+def place_order(confirmationId: str, challengeResponse: str | None = None) -> Placement:
     """Submit approved preview. If challenged, ask the user again before returning the response."""
-    result=core.operate(owner.get(),"place_order",locals())
-    return Placement(challenge=result) if "challengeResponse" in result else Placement(order=result)
+    result = core.operate(owner.get(), "place_order", locals())
+    return (
+        Placement(challenge=result)
+        if "challengeResponse" in result
+        else Placement(order=result)
+    )
 
 
 @mcp.tool()
 def track_order(orderId: str) -> Order:
     """Read the owned order's current delivery status."""
-    return run("track_order",locals(),Order)
+    return run("track_order", locals(), Order)
 
 
 @mcp.tool()
 def cancel_order(orderId: str) -> Order:
     """Cancel an owned order while its status is PLACED."""
-    return run("cancel_order",locals(),Order)
+    return run("cancel_order", locals(), Order)
 
 
 async def simulator():
@@ -148,7 +182,7 @@ async def simulator():
 @asynccontextmanager
 async def lifespan(app):
     core.initialize()
-    task=asyncio.create_task(simulator())
+    task = asyncio.create_task(simulator())
     try:
         async with mcp.session_manager.run():
             yield
@@ -158,23 +192,29 @@ async def lifespan(app):
             await task
 
 
-app=FastAPI(title="Twiggy Commerce",lifespan=lifespan)
+app = FastAPI(title="Twiggy Commerce", lifespan=lifespan)
 
 
 @app.middleware("http")
 async def authenticate(request: Request, call_next):
-    if request.url.path.startswith(("/mcp","/api/")) and request.url.path not in ("/api/signup","/api/login","/api/eval/token"):
-        header=request.headers.get("authorization","")
-        uid=core.principal(header[7:]) if header.startswith("Bearer ") else None
+    if request.url.path.startswith(("/mcp", "/api/")) and request.url.path not in (
+        "/api/signup",
+        "/api/login",
+        "/api/eval/token",
+    ):
+        header = request.headers.get("authorization", "")
+        uid = core.principal(header[7:]) if header.startswith("Bearer ") else None
         if uid is None:
-            return JSONResponse({"detail":"Valid bearer token required"},status_code=401)
+            return JSONResponse(
+                {"detail": "Valid bearer token required"}, status_code=401
+            )
         owner.set(uid)
     return await call_next(request)
 
 
 class Credentials(BaseModel):
-    email: str = Field(min_length=3,max_length=254)
-    password: str = Field(min_length=8,max_length=256)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=256)
 
 
 class Signup(Credentials):
@@ -184,17 +224,17 @@ class Signup(Credentials):
 @app.post("/api/signup")
 def signup(body: Signup):
     try:
-        return core.register(body.profile,body.email.strip().lower(),body.password)
+        return core.register(body.profile, body.email.strip().lower(), body.password)
     except sqlite3.IntegrityError:
-        raise HTTPException(409,"Account unavailable")
+        raise HTTPException(409, "Account unavailable")
 
 
 @app.post("/api/login")
 def login(body: Credentials):
     try:
-        return core.login(body.email.strip().lower(),body.password)
+        return core.login(body.email.strip().lower(), body.password)
     except core.Denied as exc:
-        raise HTTPException(401,str(exc))
+        raise HTTPException(401, str(exc))
 
 
 @app.post("/api/eval/token")
@@ -205,13 +245,20 @@ def token(profile: core.Profile):
 @app.get("/api/profile")
 def profile():
     with core.transaction() as db:
-        return json.loads(db.execute("SELECT profile FROM users WHERE id=?",(owner.get(),)).fetchone()[0])
+        return json.loads(
+            db.execute(
+                "SELECT profile FROM users WHERE id=?", (owner.get(),)
+            ).fetchone()[0]
+        )
 
 
 @app.put("/api/profile")
 def save_profile(body: core.Profile):
     with core.transaction() as db:
-        db.execute("UPDATE users SET profile=?,preview=NULL,cart='{}',dialogue='{}' WHERE id=?",(body.model_dump_json(),owner.get()))
+        db.execute(
+            "UPDATE users SET profile=?,preview=NULL,cart='{}',dialogue='{}' WHERE id=?",
+            (body.model_dump_json(), owner.get()),
+        )
     return body
 
 
@@ -221,7 +268,13 @@ def cart():
 
 
 @app.get("/api/restaurants")
-def restaurants(cuisine: str | None=None,veg: bool=False,maxPrice: int | None=None,minRating: float | None=None,maxEta: int | None=None):
+def restaurants(
+    cuisine: str | None = None,
+    veg: bool = False,
+    maxPrice: int | None = None,
+    minRating: float | None = None,
+    maxEta: int | None = None,
+):
     return search_restaurants(**locals())
 
 
@@ -232,19 +285,19 @@ def menu(restaurantId: str):
 
 @app.exception_handler(core.Denied)
 async def refused(request: Request, exc: core.Denied):
-    return JSONResponse({"detail":str(exc)},status_code=409)
+    return JSONResponse({"detail": str(exc)}, status_code=409)
 
 
 class Edit(BaseModel):
     dishId: str
-    quantity: int = Field(default=1,ge=1,le=999)
-    mode: Literal["add","set","replace","remove"]="add"
-    oldDishId: str | None=None
+    quantity: int = Field(default=1, ge=1, le=999)
+    mode: Literal["add", "set", "replace", "remove"] = "add"
+    oldDishId: str | None = None
 
 
 class Approval(BaseModel):
     confirmationId: str
-    challengeResponse: str | None=None
+    challengeResponse: str | None = None
 
 
 @app.post("/api/cart/items")
@@ -273,9 +326,14 @@ def cancel(orderId: str):
 
 
 from genie import chat_router
+
 app.include_router(chat_router(owner))
-app.mount("/assets",StaticFiles(directory=core.ROOT/"web"),name="assets")
+app.mount("/assets", StaticFiles(directory=core.ROOT / "web"), name="assets")
+
+
 @app.get("/")
 def home():
-    return FileResponse(core.ROOT/"web"/"index.html")
-app.mount("/",transport)
+    return FileResponse(core.ROOT / "web" / "index.html")
+
+
+app.mount("/", transport)

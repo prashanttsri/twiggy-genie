@@ -1,1 +1,53 @@
-# twiggy-genie
+# Twiggy Genie
+
+Order food through a browser conversation or a remote MCP client. Both use the same eight tools and the same server-side commerce rules. The v1 seed includes 120 restaurants, 3,000 dishes, six cities and 40 evaluation cases.
+
+## Run locally
+
+Use Python 3.14 and a single application worker. From the repository root on Windows PowerShell:
+
+```powershell
+py -3.14 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+On Unix use `python3.14 -m venv .venv` and `.venv/bin/python`. Open [Genie](http://127.0.0.1:8000) or the [commerce API explorer](http://127.0.0.1:8000/docs). Create a disposable account with any unique test email and a password of at least eight characters. Sign back in with that account. Evaluators can skip signup using the endpoint below. The server reads the bundled seed directly and creates its SQLite database on first start.
+
+Try “something spicy under ₹300 within 30 minutes, no peanuts, vegetarian”, “make it two”, “preview”, then “yes”. Follow a successful order with “track” or “cancel”. The cart shows the server's totals and estimated delivery. A profile change clears the cart and preview.
+
+## Connect an MCP client
+
+Request a fresh token in PowerShell. Replace the origin with the deployed HTTPS origin for a remote test.
+
+```powershell
+$origin = 'http://127.0.0.1:8000'
+$profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$session = Invoke-RestMethod -Method Post -Uri "$origin/api/eval/token" -ContentType 'application/json' -Body $profile
+```
+
+In MCP Inspector choose **Streamable HTTP**, URL `<origin>/mcp`, and set the Authorization header to `Bearer <token>` with the value of `$session.token`. Connect, list tools, then call `search_restaurants`, `get_menu`, `add_to_cart` and `view_cart`. Show the result of `preview_order` and obtain a user yes before calling `place_order` with its confirmationId. A challenge requires a second prompt before resubmitting that ID and the challengeResponse. Use the returned orderId for `track_order` or `cancel_order`. Each token request creates an independent account.
+
+## Verification and results
+
+Run `.venv\Scripts\python verify.py` to start a disposable server on a free port, run contract/domain tests and execute all 40 official cases. Per-case records go to `.eval/cases.json`. Against an already running app, run `python evaluate.py` in the activated environment. For the optional browser smoke, install Playwright in a development environment, set TWIGGY_BROWSER to a Chromium executable and run `python test_browser.py`.
+
+| Local credential-free run, 40 attempted | Result |
+| --- | --- |
+| Task success | 35/40 (87.5%) |
+| Detected constraint violations | 0 |
+| Mean MCP calls per case | 7.125 |
+| End-to-end latency after account setup | Median 168.5 ms, p95 565 ms |
+| Metered model cost | USD 0. The local interpreter made zero provider calls. |
+
+The harness issues a fresh token for each case, uses ₹500 when the profile omits budget and records all attempted chat tool calls including refreshes. It checks returned carts against diet, allergen and budget rules, dialogue against the case expectations, and placement after scripted approval. These measures describe the local script and its assertions. Hidden task results and hosted latency are unknown. See [per-case records](docs/evidence/local-eval.json).
+
+**Walkthrough failure.** The first run scored 33/40. Dessert requests could select savory dishes under the cap. Mapping dessert to the catalogue cuisine fixed cases 13 and 27. Remaining failures are case 5 (the requested Pune paneer biryani cannot produce the expected high-total challenge), cases 15 and 29 (no eligible chicken biryani preview) and cases 20 and 34 (no eligible dessert selection). The harness counts them as failures. A separate real MCP test exercises an eligible high-total order through both approvals.
+
+## Runtime and deployment
+
+FastAPI serves commerce, MCP and the browser on one origin. SQLite stores profiles, credentials, carts, previews and orders. The official Python MCP SDK supplies server and client transport. The default local language interpreter supports the demonstrated requests. For broader interpretation, configure TWIGGY_MODEL_URL, TWIGGY_MODEL and optionally TWIGGY_MODEL_KEY for a compatible function-calling chat completions provider. Only the optional adapter sends meal text to that provider. A live model run and its metering remain outstanding.
+
+Use [.env.example](.env.example) as the environment template. Export variables or start uvicorn with `--env-file .env`. For a container, build with `docker build -t twiggy-genie .` and run with a writable persistent volume at `/var/lib/twiggy`, port 8000 and TWIGGY_HOSTS set to the public hostname. Forward HTTPS, bearer headers and streamed responses. TWIGGY_INTERNAL_URL should reach this same backend. Public deployment requires a host and persistent storage. Optional memory, push tracking and bonus features remain outside the current build.
+
+AI usage log: Codex assisted with requirements mapping, seed inspection, implementation, test generation, local verification and documentation. Review [architecture](ARCHITECTURE.md), [phase tracker](docs/tracker.md) and [agent plan](docs/agent-plan.md) for implementation decisions, observed gaps and walkthrough preparation.

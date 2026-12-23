@@ -1,5 +1,8 @@
 # Working on Twiggy Genie
 
+For the current implementation, verified commits, test evidence and next tasks,
+read the [implementation tracker](docs/tracker.md). Update it after each phase.
+
 This is the shared entry point for Codex, Claude and other coding agents. Read
 [the agent plan](docs/agent-plan.md) before making changes. It maps each task
 to an owner, dependencies, handoffs, SRS pages and checks. A single contributor

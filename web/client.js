@@ -12,3 +12,35 @@ async function auth(login){try{const d=Object.fromEntries(new FormData(el("auth"
 el("auth").onsubmit=e=>{e.preventDefault();auth(false)};el("login").onclick=()=>auth(true);el("logout").onclick=()=>{sessionStorage.removeItem("twiggy");location.reload()};
 async function send(text){if(busy||!text.trim())return;busy=true;el("composer").querySelector("button").disabled=true;el("message").value="";item(el("thread"),"article",text).className="user";const box=item(el("thread"),"article","");const details=item(box,"details","");item(details,"summary","Tool activity");const answer=item(box,"p","");try{const response=await api("chat","POST",{message:text});const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";while(true){const chunk=await reader.read();if(chunk.done)break;buf+=chunk.value;const lines=buf.split("\n");buf=lines.pop();for(const line of lines){const event=JSON.parse(line);if(event.tool)item(details,"div",event.tool);if(event.delta)answer.textContent+=event.delta;if(event.cart)showCart(event.cart);if(event.error)answer.textContent=event.error}box.scrollIntoView({block:"nearest"})}}catch(e){answer.textContent=e.message}finally{busy=false;el("composer").querySelector("button").disabled=false}}
 el("composer").onsubmit=e=>{e.preventDefault();send(el("message").value)};el("preview").onclick=()=>send("preview");if(token)enter().catch(()=>sessionStorage.removeItem("twiggy"));
+
+el("editProfile").onclick=async()=>{
+  if(busy)return;
+  const form=el("auth");
+  try{
+    const profile=await(await api("profile")).json();
+    for(const [name,value] of Object.entries(profile)){
+      form.elements[name].value=Array.isArray(value)?value.join(", "):value;
+    }
+    for(const name of ["email","password"]){
+      form.elements[name].disabled=true;
+      form.elements[name].parentElement.hidden=true;
+    }
+    el("login").hidden=true;
+    el("entry").querySelector("h1").textContent="Delivery profile";
+    el("entry").querySelector("p").textContent="Saving your preferences clears the current cart and preview.";
+    form.querySelector("button").textContent="Save and clear cart";
+    el("desk").hidden=true;
+    el("entry").hidden=false;
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const data=Object.fromEntries(new FormData(form));
+      data.budget=Number(data.budget);
+      data.allergens=data.allergens.split(",").map(x=>x.trim()).filter(Boolean);
+      try{
+        await api("profile","PUT",data);
+        el("thread").replaceChildren();
+        await enter();
+      }catch(error){el("notice").textContent=error.message}
+    };
+  }catch(error){item(el("thread"),"article",error.message)}
+};
