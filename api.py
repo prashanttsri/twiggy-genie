@@ -230,6 +230,48 @@ def menu(restaurantId: str):
     return get_menu(restaurantId)
 
 
+@app.exception_handler(core.Denied)
+async def refused(request: Request, exc: core.Denied):
+    return JSONResponse({"detail":str(exc)},status_code=409)
+
+
+class Edit(BaseModel):
+    dishId: str
+    quantity: int = Field(default=1,ge=1,le=999)
+    mode: Literal["add","set","replace","remove"]="add"
+    oldDishId: str | None=None
+
+
+class Approval(BaseModel):
+    confirmationId: str
+    challengeResponse: str | None=None
+
+
+@app.post("/api/cart/items")
+def edit_cart(body: Edit):
+    return add_to_cart(**body.model_dump())
+
+
+@app.post("/api/orders/preview")
+def preview():
+    return preview_order()
+
+
+@app.post("/api/orders")
+def place(body: Approval):
+    return place_order(**body.model_dump())
+
+
+@app.get("/api/orders/{orderId}")
+def track(orderId: str):
+    return track_order(orderId)
+
+
+@app.post("/api/orders/{orderId}/cancel")
+def cancel(orderId: str):
+    return cancel_order(orderId)
+
+
 from genie import chat_router
 app.include_router(chat_router(owner))
 app.mount("/assets",StaticFiles(directory=core.ROOT/"web"),name="assets")

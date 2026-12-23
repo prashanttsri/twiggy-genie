@@ -25,12 +25,17 @@ def extract(text):
     cap=re.search(r"(under|below|at most|up to)\s*(?:₹|rs\.?\s*)?\s*(\d+)",words)
     minutes=re.search(r"(\d+)\s*(?:min|minute)",words)
     quantity=re.search(r"\b(?:order|get|add)\s+(\d+)",words)
-    named=[w for w in ("paneer","biryani","chicken","prawn","egg","dosa","pizza","burger","fried rice") if re.search(r"\b"+w+r"(?:s|is)?\b",words)]
+    dish_words=re.sub(r"(?:no |without |allergic to )\w+","",words)
+    named=[w for w in ("paneer","biryani","chicken","prawn","egg","dosa","pizza","burger","fried rice") if re.search(r"\b"+w+r"(?:s|is)?\b",dish_words)]
+    catalogue_names={d["name"].lower().split(" (")[0] for d in core.dishes.values()}
+    exact=next((n for n in sorted(catalogue_names,key=len,reverse=True) if n in dish_words),None)
+    if exact:
+        named=[exact]
     allergy=[a for a in core.labels if a.replace("_"," ") in words and any(s in words for s in ("allerg","free","without","no "))]
     return {"cap":int(cap[2])-(cap[1] in ("under","below")) if cap else None,
             "eta":int(minutes[1]) if minutes else None,"minSpice":3 if "spicy" in words else 0,
             "exclude":allergy,"veg":"vegetarian" in words or "jain" in words,"jain":"jain" in words,
-            "cuisine":next((r["cuisine"] for r in core.restaurants.values() if r["cuisine"].lower() in words),None),
+            "cuisine":"Desserts" if "dessert" in words else next((r["cuisine"] for r in core.restaurants.values() if r["cuisine"].lower() in words),None),
             "named":named,"quantity":int(quantity[1]) if quantity else 2 if "for two" in words else 1}
 
 
@@ -68,24 +73,29 @@ async def dialogue(text,state,call):
     if msg not in ("preview","checkout","place order"):
         cart=await call("view_cart",{})
         edit=msg.startswith(("make it","swap","replace"))
-        if edit and len(cart["items"])!=1:
+        selected=cart["items"]
+        if edit and len(selected)>1:
+            selected=[i for i in selected if i["name"].lower() in msg or i["dishId"].lower() in msg]
+        if edit and len(selected)!=1:
             return "Which dish would you like to change?"
         f=state.get("filters",extract(msg)) if edit else extract(msg)
+        if not edit and not (f["named"] or f["cuisine"] or f["veg"] or f["minSpice"] or f["exclude"] or f["cap"] is not None or f["eta"] is not None):
+            return "Which dish or cuisine would you like?"
         if not edit and any(x in msg for x in ("something nice","whatever they recommend")):
             return "Which dish or cuisine would you like?"
         if msg.startswith("make it"):
             qty=2 if "two" in msg else int(next(iter(re.findall(r"\d+",msg)),"0"))
             if not qty:
                 return "What quantity would you like?"
-            line=cart["items"][0]
-            if f["cap"] is not None and qty*line["price"]>f["cap"]:
+            line=selected[0]
+            if f["cap"] is not None and cart["total"]+(qty-line["quantity"])*line["price"]>f["cap"]:
                 return "That quantity exceeds your requested price limit."
             await call("add_to_cart",{"dishId":line["dishId"],"quantity":qty,"mode":"set"})
         else:
             qty=f["quantity"]
-            old=core.dishes[cart["items"][0]["dishId"]] if edit else None
+            old=core.dishes[selected[0]["dishId"]] if edit else None
             if old:
-                qty=cart["items"][0]["quantity"]
+                qty=selected[0]["quantity"]
                 f=dict(f,named=[],minSpice=0)
             if not old and cart["items"] and state.get("filters"):
                 prior=state["filters"]
@@ -95,7 +105,8 @@ async def dialogue(text,state,call):
                 for key in ("cap","eta"):
                     bounds=[v for v in (prior[key],f[key]) if v is not None]
                     f[key]=min(bounds) if bounds else None
-            available=(f["cap"]-(0 if old else cart["total"])) if f["cap"] is not None else None
+            remaining_total=cart["total"]-(qty*old["price"] if old else 0)
+            available=f["cap"]-remaining_total if f["cap"] is not None else None
             if qty<1 or available is not None and available<0:
                 return "No dish fits that quantity and limit."
             hits=await call("search_restaurants",{"maxPrice":available//qty if available is not None else None,"maxEta":f["eta"],"exclude":f["exclude"],"veg":f["veg"],"minSpice":f["minSpice"],"cuisine":f["cuisine"]})
