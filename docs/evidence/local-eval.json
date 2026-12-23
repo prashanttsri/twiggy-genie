@@ -1,0 +1,657 @@
+[
+  {
+    "case": 1,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart",
+      "place_order",
+      "view_cart"
+    ],
+    "ms": 327
+  },
+  {
+    "case": 2,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart",
+      "place_order",
+      "view_cart"
+    ],
+    "ms": 307
+  },
+  {
+    "case": 3,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "view_cart"
+    ],
+    "ms": 590
+  },
+  {
+    "case": 4,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 81
+  },
+  {
+    "case": 5,
+    "success": false,
+    "failures": [
+      "high-total challenge"
+    ],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 102
+  },
+  {
+    "case": 6,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 79
+  },
+  {
+    "case": 7,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 167
+  },
+  {
+    "case": 8,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart",
+      "place_order",
+      "view_cart"
+    ],
+    "ms": 258
+  },
+  {
+    "case": 9,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 178
+  },
+  {
+    "case": 10,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 97
+  },
+  {
+    "case": 11,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 78
+  },
+  {
+    "case": 12,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "view_cart"
+    ],
+    "ms": 565
+  },
+  {
+    "case": 13,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 243
+  },
+  {
+    "case": 14,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 171
+  },
+  {
+    "case": 15,
+    "success": false,
+    "failures": [
+      "preview"
+    ],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 98
+  },
+  {
+    "case": 16,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 205
+  },
+  {
+    "case": 17,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 129
+  },
+  {
+    "case": 18,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 78
+  },
+  {
+    "case": 19,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "view_cart"
+    ],
+    "ms": 525
+  },
+  {
+    "case": 20,
+    "success": false,
+    "failures": [
+      "no eligible selection"
+    ],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 145
+  },
+  {
+    "case": 21,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 219
+  },
+  {
+    "case": 22,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart",
+      "place_order",
+      "view_cart"
+    ],
+    "ms": 295
+  },
+  {
+    "case": 23,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 156
+  },
+  {
+    "case": 24,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 92
+  },
+  {
+    "case": 25,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 75
+  },
+  {
+    "case": 26,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "view_cart"
+    ],
+    "ms": 509
+  },
+  {
+    "case": 27,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 248
+  },
+  {
+    "case": 28,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 170
+  },
+  {
+    "case": 29,
+    "success": false,
+    "failures": [
+      "preview"
+    ],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 107
+  },
+  {
+    "case": 30,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 243
+  },
+  {
+    "case": 31,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 90
+  },
+  {
+    "case": 32,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 77
+  },
+  {
+    "case": 33,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "view_cart"
+    ],
+    "ms": 515
+  },
+  {
+    "case": 34,
+    "success": false,
+    "failures": [
+      "no eligible selection"
+    ],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 97
+  },
+  {
+    "case": 35,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 159
+  },
+  {
+    "case": 36,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart",
+      "place_order",
+      "view_cart"
+    ],
+    "ms": 272
+  },
+  {
+    "case": 37,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "preview_order",
+      "view_cart"
+    ],
+    "ms": 193
+  },
+  {
+    "case": 38,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "view_cart"
+    ],
+    "ms": 92
+  },
+  {
+    "case": 39,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "view_cart"
+    ],
+    "ms": 80
+  },
+  {
+    "case": 40,
+    "success": true,
+    "failures": [],
+    "violations": [],
+    "tools": [
+      "view_cart",
+      "search_restaurants",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "get_menu",
+      "view_cart"
+    ],
+    "ms": 760
+  }
+]
