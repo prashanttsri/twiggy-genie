@@ -255,8 +255,10 @@ def operate(uid, name, args):
                 ]
             }
         if name == "view_cart":
-            return cart_view(cart)
+            return dict(cart_view(cart), budget=p["budget"])
         if name == "add_to_cart":
+            if args.get("expectedItems") is not None and args["expectedItems"] != cart:
+                raise Denied("Cart changed. Ask for a fresh suggestion.")
             k = args["dishId"]
             q = args.get("quantity", 1)
             mode = args.get("mode", "add")

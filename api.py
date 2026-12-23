@@ -55,6 +55,10 @@ class Preview(Cart):
     expiresAt: float
 
 
+class CurrentCart(Cart):
+    budget: int
+
+
 class Order(Cart):
     orderId: str
     status: str
@@ -132,15 +136,16 @@ def add_to_cart(
     quantity: int = 1,
     mode: Literal["add", "set", "replace", "remove"] = "add",
     oldDishId: str | None = None,
+    expectedItems: dict[str, int] | None = None,
 ) -> Cart:
     """Change a cart line or atomically replace oldDishId with dishId."""
     return run("add_to_cart", locals(), Cart)
 
 
 @mcp.tool()
-def view_cart() -> Cart:
+def view_cart() -> CurrentCart:
     """Read current user's cart."""
-    return run("view_cart", {}, Cart)
+    return run("view_cart", {}, CurrentCart)
 
 
 @mcp.tool()

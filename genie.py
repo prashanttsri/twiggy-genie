@@ -90,9 +90,94 @@ def acceptable(d, f):
     )
 
 
+async def suggest_alternative(state, call, cart, f, qty, old, remaining, available):
+    # Relax the requested dish/category only. Profile restrictions are also applied by MCP.
+    filters = dict(f, named=[], cuisine=None)
+    options = []
+    hits = await call(
+        "search_restaurants",
+        {
+            "maxPrice": available,
+            "maxEta": f["eta"],
+            "exclude": f["exclude"],
+            "veg": f["veg"],
+            "minSpice": f["minSpice"],
+        },
+    )
+    restaurant = (
+        core.dishes[cart["items"][0]["dishId"]]["restaurant_id"]
+        if cart["items"]
+        else None
+    )
+    requested = set(" ".join(f["named"]).lower().split())
+    for r in hits["restaurants"]:
+        if restaurant and r["id"] != restaurant:
+            continue
+        for d in (await call("get_menu", {"restaurantId": r["id"]}))["dishes"]:
+            if not acceptable(d, filters) or (
+                old and d["spice_level"] >= old["spice_level"]
+            ):
+                continue
+            count = min(qty, available // d["price"])
+            if count:
+                overlap = len(requested.intersection(d["name"].lower().split()))
+                options.append(
+                    (
+                        (count == qty, overlap, count, -d["price"], -d["eta"], d["id"]),
+                        d,
+                        count,
+                    )
+                )
+    if not options:
+        if f["cap"] is not None and not old:
+            state["reprice"] = f
+            return f"No eligible alternative fits the remaining ₹{available} limit and your food restrictions. What new price limit, if any, would you like to use?"
+        return f"No eligible alternative fits your remaining ₹{available} budget and food restrictions. Would you like to review your delivery profile?"
+    _, d, count = max(options, key=lambda option: option[0])
+    state["offer"] = {
+        "args": {
+            "dishId": d["id"],
+            "quantity": count,
+            "mode": "replace" if old else "add",
+            "oldDishId": old["id"] if old else None,
+            "expectedItems": {i["dishId"]: i["quantity"] for i in cart["items"]},
+        },
+        "filters": dict(filters, quantity=count),
+        "cart": cart,
+    }
+    reason = (
+        f"At your ₹{remaining + available} limit I can offer a smaller quantity."
+        if count < qty
+        else "I couldn't find an eligible match for your request."
+    )
+    return (
+        f"{reason} Instead I can offer {count} × {d['name']} from {d['restaurant']} "
+        f"for ₹{count * d['price']} (cart total ₹{remaining + count * d['price']}, city estimate {d['eta']} min). "
+        "Would you like this alternative? Reply yes to add it."
+    )
+
+
 async def dialogue(text, state, call):
     msg = text.lower().strip().rstrip(".!?")
     preview = state.pop("approval", None)
+    offer = state.pop("offer", None)
+    reprice = state.pop("reprice", None)
+    new_limit = (
+        extract(msg)["cap"]
+        if reprice and re.fullmatch(r"(?:under|below|at most|up to)\s*₹?\s*\d+", msg)
+        else None
+    )
+    if reprice and new_limit is None and re.fullmatch(r"₹?\s*\d+", msg):
+        new_limit = int(msg.strip("₹ "))
+    if reprice and msg == "yes":
+        state["reprice"] = reprice
+        return "What amount should I use as your new price limit?"
+    if msg == "yes" and offer:
+        if await call("view_cart", {}) != offer["cart"]:
+            return "Your cart or budget changed. Please request a fresh alternative."
+        await call("add_to_cart", offer["args"])
+        state["filters"] = offer["filters"]
+        msg = "preview"
     if msg == "yes" and preview:
         result = await call("place_order", preview)
         if result.get("challenge"):
@@ -132,7 +217,9 @@ async def dialogue(text, state, call):
         if edit and len(selected) != 1:
             return "Which dish would you like to change?"
         f = state.get("filters", extract(msg)) if edit else extract(msg)
-        if not edit:
+        if reprice and new_limit is not None:
+            f = dict(reprice, cap=new_limit)
+        elif not edit:
             interpreted = await interpret(text)
             if interpreted:
                 if interpreted.question:
@@ -196,7 +283,12 @@ async def dialogue(text, state, call):
                     bounds = [v for v in (prior[key], f[key]) if v is not None]
                     f[key] = min(bounds) if bounds else None
             remaining_total = cart["total"] - (qty * old["price"] if old else 0)
-            available = f["cap"] - remaining_total if f["cap"] is not None else None
+            available = (
+                min(
+                    cart["budget"], f["cap"] if f["cap"] is not None else cart["budget"]
+                )
+                - remaining_total
+            )
             if qty < 1 or available is not None and available < 0:
                 return "No dish fits that quantity and limit."
             hits = await call(
@@ -230,7 +322,9 @@ async def dialogue(text, state, call):
                     choice = min(choices, key=lambda d: (d["price"], d["eta"]))
                     break
             if not choice:
-                return "I couldn't find an eligible match. Which dish or flexible preference would you like to change?"
+                return await suggest_alternative(
+                    state, call, cart, f, qty, old, remaining_total, available
+                )
             await call(
                 "add_to_cart",
                 {
