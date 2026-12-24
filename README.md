@@ -26,6 +26,12 @@ $profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500
 $session = Invoke-RestMethod -Method Post -Uri "$origin/api/eval/token" -ContentType 'application/json' -Body $profile
 ```
 
+Or with `curl` on macOS/Linux:
+
+```bash
+curl -sS -X POST http://127.0.0.1:8000/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
 In MCP Inspector choose **Streamable HTTP**, URL `<origin>/mcp`, and set the Authorization header to `Bearer <token>` with the value of `$session.token`. Connect, list tools, then call `search_restaurants`, `get_menu`, `add_to_cart` and `view_cart`. Show the result of `preview_order` and obtain a user yes before calling `place_order` with its confirmationId. A challenge requires a second prompt before resubmitting that ID and the challengeResponse. Use the returned orderId for `track_order` or `cancel_order`. Each token request creates an independent account.
 
 ## Verification and results
