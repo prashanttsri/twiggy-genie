@@ -8,18 +8,34 @@ Start here for the current build. The SRS plan in agent-plan.md describes scope 
 | Commerce and MCP | c4aece3 | Eight typed tools and FastAPI authentication in api.py. The web phase supplies the imported Genie router and static assets. |
 | Genie and UI | 4110300 | Browser calls /api/chat. Genie uses an authenticated MCP SDK client. Signup, clarification, preview, yes, track and cancel were exercised in Chrome. |
 | Verification | 64b5eea | Initial real-client and domain tests, disposable-server harness, evaluator and Dockerfile. First evaluation scored 33/40. Fixed dessert matching. |
-| Release handoff | See branch HEAD | Local profile editor, optional tool-calling language adapter, setup guide, architecture, browser smoke and measured evidence. Remote branch is `origin/codex/twiggy-build`. |
+| Release handoff | 5a85631 | Local profile editor, optional tool-calling language adapter, setup guide, architecture, browser smoke and measured evidence. Remote branch is `origin/codex/twiggy-build`. |
+| Safe alternatives | 8f9df64 | Genie quotes an eligible substitute, waits for acceptance, then previews the cart for separate order approval. Read the five cases below before changing fallback or scoring. |
+| Genie speed & Hinglish | 2636388 | `genie.py` precompiles catalogue/regex lookups, sorts hits by `(price, eta, -rating)`, early-exits substitute scans, and adds Hinglish/word-number/allergen-alias parsing. `verify.py`: 5/5 tests OK, 39/40 passed, 0 violations, **9.5** mean calls (down from 15.425), **362.0 ms** p50 (down from 466.5 ms), **1,125 ms** p95 (down from 2,638 ms). `README.md` updated. UI redesign + Voice ordering remain local pending next commit. |
 
 ## Evidence for the next contributor
 
 - Run `python verify.py` in the project environment. It creates a temporary database and server, verifies identity, tool discovery, schemas, isolation, consent and simulator behavior, then runs all 40 cases through chat and authenticated MCP.
-- Local evaluation passed 35/40 with zero detected constraint violations. See [the per-case tool counts, failures and timings](evidence/local-eval.json) and [metric definitions and setup](../README.md).
+- Run evidence includes the first reply, accepted substitution, independently verified price-limit refusal, tool calls, failures and timings. See [per-case results](evidence/local-eval.json) and [current aggregate metrics](../README.md).
 - A Chromium smoke exercised signup, one clarification, the live cart, visible preview, approval, tracking, cancellation and a profile budget change. The optional external model requires provider-specific testing. Published evaluation numbers use the local interpreter.
 - The configured GitHub repository was observable as public. Code and dataset live on the feature branch. The local app address is `http://127.0.0.1:8000`.
 
+## Five previously failing cases
+
+At `8f9df64`, five contract/domain tests passed and the full local run passed 39/40 official cases with zero detected constraint violations. The previous run passed 35/40. Three recoveries now include explicit substitute acceptance, and one verifies a justified refusal.
+
+| Case | Catalogue finding | Observed recovery and grading |
+| --- | --- | --- |
+| 5 · Pune | Ten portions exceed ₹400 even at the lowest eligible price of ₹92 per portion. Paneer biryani is absent. | Genie offered two Chilli Paneer combos for ₹368 and previewed them after acceptance. The supplied high-total expectation still fails because the eligible cart cannot reach ₹2,001. |
+| 15 · Delhi | Chicken biryani is absent. | Offered two Chicken Kathi Rolls (Special) for ₹184. The scripted user accepted, saw the preview and confirmed placement separately. |
+| 20 · Mumbai | No eligible dessert under ₹150 for the veg, tree_nut-excluding profile. | Offered Vada Pav (Regular) for ₹114 as a substitute. The user accepted the category change before any cart write. |
+| 29 · Pune | Chicken biryani is absent. | Offered two Chicken Kathi Rolls (Regular) for ₹184. Acceptance produced a preview. The next yes placed the order. |
+| 34 · Hyderabad | The least expensive open, eligible dish costs ₹184. | Asked for a revised limit and kept the cart empty. The evaluator independently checked the seed for any affordable eligible item. A separate integration test raised the limit to under ₹200 and accepted the resulting offer. |
+
+The input fixtures and profile budgets remain as supplied. The harness scripts acceptance of an explicit offer and verifies its name, quantity and total against the preview. For a price-constrained request it recognizes an empty cart only when the reply asks for a change and the seed independently confirms the shortage.
+
 ## Remaining work in priority order
 
-1. **Commerce and Genie:** cases 5, 15, 20, 29 and 34 remain red. Compare requested dishes with the actual city catalogue and budgets. Offer a specific safe alternative and wait for selection before changing the order. Keep the supplied expectations and report infeasible requests explicitly.
+1. **Verification:** keep case 5 visible as a fixture conflict. The separate real MCP high-value test uses a sufficiently funded account and verifies both approvals. An official clarification would be needed to mark case 5 as satisfying its supplied expectation under the current hard-budget policy.
 2. **Verification:** broaden ambiguity, location, synonyms and request-only exclusion coverage. Case 6 names an absent restaurant. A separate direct MCP regression exercises R007, checks other restaurants remain visible, and checks that its injected claim is excluded from results.
 3. **Release:** provision an HTTPS application host and persistent disk. Set the allowed hostname, test from a separate machine using MCP Inspector and a clean browser, and record the live URL. Public hosting, hosted model quality/cost and competition submission are outstanding.
 

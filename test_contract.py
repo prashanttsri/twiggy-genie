@@ -1,6 +1,7 @@
 """Integration checks against a running instance. Each test uses fresh users."""
 
 import os
+import json
 import unittest
 
 import httpx
@@ -14,6 +15,54 @@ TOOLS = set(
 
 
 class Contract(unittest.IsolatedAsyncioTestCase):
+    async def test_substitute_consent_and_budget(self):
+        async with httpx.AsyncClient(base_url=BASE) as http:
+
+            async def start(city, budget):
+                profile = {
+                    "city": city,
+                    "diet": "veg",
+                    "allergens": ["tree_nut"],
+                    "budget": budget,
+                }
+                http.headers["Authorization"] = (
+                    "Bearer "
+                    + (await http.post("/api/eval/token", json=profile)).json()["token"]
+                )
+
+            async def turn(message):
+                response = await http.post("/api/chat", json={"message": message})
+                events = [
+                    json.loads(line)
+                    for line in response.raise_for_status().text.splitlines()
+                ]
+                reply = "".join(e.get("delta", "") for e in events)
+                return reply, next(e["cart"] for e in events if "cart" in e)
+
+            await start("Mumbai", 500)
+            offer, cart = await turn("a dessert under 150")
+            self.assertIn("Would you like this alternative?", offer)
+            self.assertFalse(cart["items"])
+            await turn("no")
+            self.assertFalse((await turn("yes"))[1]["items"])
+            await turn("a dessert under 150")
+            preview, cart = await turn("yes")
+            self.assertIn("Place this order?", preview)
+            self.assertLess(cart["total"], 150)
+            self.assertIn("PLACED", (await turn("yes"))[0])
+
+            await start("Hyderabad", 500)
+            reply, cart = await turn("a dessert under 150")
+            self.assertIn("No eligible alternative", reply)
+            self.assertFalse(cart["items"])
+            self.assertFalse((await turn("yes"))[1]["items"])
+            revised, cart = await turn("under 200")
+            self.assertIn("Would you like this alternative?", revised)
+            self.assertFalse(cart["items"])
+            preview, cart = await turn("yes")
+            self.assertLess(cart["total"], 200)
+            self.assertIn("Place this order?", preview)
+
     async def test_real_transport(self):
         profile = {
             "city": "Bengaluru",

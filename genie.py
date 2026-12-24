@@ -17,6 +17,80 @@ from pydantic import BaseModel, Field
 import core
 from language import interpret
 
+# Precompute catalogue lookups once at import time instead of per message.
+CATALOGUE_NAMES = tuple(
+    sorted(
+        {d["name"].lower().split(" (")[0] for d in core.dishes.values()},
+        key=len,
+        reverse=True,
+    )
+)
+CUISINES = tuple(
+    sorted({(r["cuisine"].lower(), r["cuisine"]) for r in core.restaurants.values()})
+)
+NAMED_KEYWORDS = (
+    "paneer",
+    "biryani",
+    "chicken",
+    "prawn",
+    "egg",
+    "dosa",
+    "pizza",
+    "burger",
+    "fried rice",
+    "roll",
+    "thali",
+    "chaat",
+    "vada",
+    "idli",
+    "tikka",
+    "noodles",
+    "momos",
+)
+NAMED_PATTERNS = tuple(
+    (w, re.compile(r"\b" + re.escape(w) + r"(?:s|is|es)?\b")) for w in NAMED_KEYWORDS
+)
+EXACT_PATTERNS = tuple(
+    (n, re.compile(r"\b" + re.escape(n) + r"\b")) for n in CATALOGUE_NAMES
+)
+NUM_WORDS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "ek": 1,
+    "do": 2,
+    "teen": 3,
+}
+ALLERGEN_ALIASES = {
+    "peanut": ("peanut", "peanuts", "moongfali"),
+    "tree_nut": ("tree nut", "tree nuts", "almond", "cashew", "walnut", "pista", "nuts"),
+    "dairy": ("dairy", "milk", "lactose", "cheese", "paneer free"),
+    "gluten": ("gluten", "wheat", "maida"),
+    "egg": ("egg", "eggs", "anda"),
+    "shellfish": ("shellfish", "prawn", "prawns", "shrimp", "crab"),
+    "soy": ("soy", "soya", "soybean"),
+}
+CAP_RE = re.compile(
+    r"(under|below|less than|at most|up to|within|max|budget)\s*(?:₹|rs\.?\s*)?\s*(\d+)"
+)
+CAP_SUFFIX_RE = re.compile(r"(?:₹|rs\.?\s*)?(\d+)\s*(?:ke andar|tak)")
+ETA_RE = re.compile(r"(\d+)\s*(?:min|minute|minutes|mins)\b")
+QTY_RE = re.compile(
+    r"\b(?:order|get|add)\s+(\d+|one|two|three|four|five|six|ek|do|teen)\b"
+)
+EXCLUSION_PHRASE_RE = re.compile(r"(?:no |without |allergic to |free of )\w+")
+EXCLUSION_TRIGGERS = ("allerg", "free", "without", "no ", "bina ")
+NON_VEG_RE = re.compile(r"\bnon[\s-]?veg(?:etarian)?\b")
+VEG_RE = re.compile(r"\bveg(?:etarian)?\b")
+YES_WORDS = frozenset(("yes", "yep", "yeah", "haan", "ha", "confirm", "ok", "okay"))
+
+
+def _parse_qty(raw):
+    return NUM_WORDS[raw] if raw in NUM_WORDS else int(raw)
+
 
 class Turn(BaseModel):
     message: str = Field(min_length=1, max_length=1500)
@@ -24,57 +98,48 @@ class Turn(BaseModel):
 
 def extract(text):
     words = text.lower()
-    cap = re.search(r"(under|below|at most|up to)\s*(?:₹|rs\.?\s*)?\s*(\d+)", words)
-    minutes = re.search(r"(\d+)\s*(?:min|minute)", words)
-    quantity = re.search(r"\b(?:order|get|add)\s+(\d+)", words)
-    dish_words = re.sub(r"(?:no |without |allergic to )\w+", "", words)
-    named = [
-        w
-        for w in (
-            "paneer",
-            "biryani",
-            "chicken",
-            "prawn",
-            "egg",
-            "dosa",
-            "pizza",
-            "burger",
-            "fried rice",
-        )
-        if re.search(r"\b" + w + r"(?:s|is)?\b", dish_words)
-    ]
-    catalogue_names = {d["name"].lower().split(" (")[0] for d in core.dishes.values()}
-    exact = next(
-        (n for n in sorted(catalogue_names, key=len, reverse=True) if n in dish_words),
-        None,
-    )
+    cap = CAP_RE.search(words)
+    cap_suffix = None if cap else CAP_SUFFIX_RE.search(words)
+    cap_val = None
+    if cap:
+        cap_val = int(cap[2]) - (cap[1] in ("under", "below", "less than"))
+    elif cap_suffix:
+        cap_val = int(cap_suffix[1])
+    minutes = ETA_RE.search(words)
+    quantity = QTY_RE.search(words)
+    dish_words = EXCLUSION_PHRASE_RE.sub("", words)
+    named = [w for w, pat in NAMED_PATTERNS if pat.search(dish_words)]
+    exact = next((n for n, pat in EXACT_PATTERNS if pat.search(dish_words)), None)
     if exact:
         named = [exact]
-    allergy = [
-        a
-        for a in core.labels
-        if a.replace("_", " ") in words
-        and any(s in words for s in ("allerg", "free", "without", "no "))
-    ]
+    allergy = []
+    if any(s in words for s in EXCLUSION_TRIGGERS):
+        for label in core.labels:
+            terms = ALLERGEN_ALIASES.get(label, (label.replace("_", " "),))
+            if any(re.search(r"\b" + re.escape(t) + r"\b", words) for t in terms):
+                allergy.append(label)
+    veg = bool("jain" in words or (VEG_RE.search(words) and not NON_VEG_RE.search(words)))
+    if "extra spicy" in words or "very spicy" in words or "bahut teekha" in words:
+        min_spice = 4
+    elif "spicy" in words or "teekha" in words or "mirchi" in words:
+        min_spice = 3
+    else:
+        min_spice = 0
+    cuisine = (
+        "Desserts"
+        if "dessert" in words or "sweet" in words or "mithai" in words
+        else next((orig for low, orig in CUISINES if low in words), None)
+    )
     return {
-        "cap": int(cap[2]) - (cap[1] in ("under", "below")) if cap else None,
+        "cap": cap_val,
         "eta": int(minutes[1]) if minutes else None,
-        "minSpice": 3 if "spicy" in words else 0,
+        "minSpice": min_spice,
         "exclude": allergy,
-        "veg": "vegetarian" in words or "jain" in words,
+        "veg": veg,
         "jain": "jain" in words,
-        "cuisine": "Desserts"
-        if "dessert" in words
-        else next(
-            (
-                r["cuisine"]
-                for r in core.restaurants.values()
-                if r["cuisine"].lower() in words
-            ),
-            None,
-        ),
+        "cuisine": cuisine,
         "named": named,
-        "quantity": int(quantity[1]) if quantity else 2 if "for two" in words else 1,
+        "quantity": _parse_qty(quantity[1]) if quantity else 2 if "for two" in words else 1,
     }
 
 
@@ -90,10 +155,105 @@ def acceptable(d, f):
     )
 
 
+async def suggest_alternative(state, call, cart, f, qty, old, remaining, available):
+    # Relax the requested dish/category only. Profile restrictions are also applied by MCP.
+    filters = dict(f, named=[], cuisine=None)
+    options = []
+    hits = await call(
+        "search_restaurants",
+        {
+            "maxPrice": available,
+            "maxEta": f["eta"],
+            "exclude": f["exclude"],
+            "veg": f["veg"],
+            "minSpice": f["minSpice"],
+        },
+    )
+    restaurant = (
+        core.dishes[cart["items"][0]["dishId"]]["restaurant_id"]
+        if cart["items"]
+        else None
+    )
+    requested = set(" ".join(f["named"]).lower().split())
+    # Sort cheapest & fastest first so eligible substitutes are found with fewer menu calls.
+    ordered_hits = sorted(
+        hits["restaurants"],
+        key=lambda r: (r["price"], r["eta"], -r["rating"]),
+    )
+    for r in ordered_hits:
+        if restaurant and r["id"] != restaurant:
+            continue
+        for d in (await call("get_menu", {"restaurantId": r["id"]}))["dishes"]:
+            if not acceptable(d, filters) or (
+                old and d["spice_level"] >= old["spice_level"]
+            ):
+                continue
+            count = min(qty, available // d["price"])
+            if count:
+                overlap = len(requested.intersection(d["name"].lower().split()))
+                options.append(
+                    (
+                        (count == qty, overlap, count, -d["price"], -d["eta"], d["id"]),
+                        d,
+                        count,
+                    )
+                )
+        # Early exit once a full-quantity, name-matching substitute is found or after 5 restaurants.
+        if options and (
+            any(o[0][0] and o[0][1] > 0 for o in options) or len(options) >= 5
+        ):
+            break
+    if not options:
+        if f["cap"] is not None and not old:
+            state["reprice"] = f
+            return f"No eligible alternative fits the remaining ₹{available} limit and your food restrictions. What new price limit, if any, would you like to use?"
+        return f"No eligible alternative fits your remaining ₹{available} budget and food restrictions. Would you like to review your delivery profile?"
+    _, d, count = max(options, key=lambda option: option[0])
+    state["offer"] = {
+        "args": {
+            "dishId": d["id"],
+            "quantity": count,
+            "mode": "replace" if old else "add",
+            "oldDishId": old["id"] if old else None,
+            "expectedItems": {i["dishId"]: i["quantity"] for i in cart["items"]},
+        },
+        "filters": dict(filters, quantity=count),
+        "cart": cart,
+    }
+    reason = (
+        f"At your ₹{remaining + available} limit I can offer a smaller quantity."
+        if count < qty
+        else "I couldn't find an eligible match for your request."
+    )
+    return (
+        f"{reason} Instead I can offer {count} × {d['name']} from {d['restaurant']} "
+        f"for ₹{count * d['price']} (cart total ₹{remaining + count * d['price']}, city estimate {d['eta']} min). "
+        "Would you like this alternative? Reply yes to add it."
+    )
+
+
 async def dialogue(text, state, call):
     msg = text.lower().strip().rstrip(".!?")
     preview = state.pop("approval", None)
-    if msg == "yes" and preview:
+    offer = state.pop("offer", None)
+    reprice = state.pop("reprice", None)
+    new_limit = (
+        extract(msg)["cap"]
+        if reprice and re.fullmatch(r"(?:under|below|at most|up to)\s*₹?\s*\d+", msg)
+        else None
+    )
+    if reprice and new_limit is None and re.fullmatch(r"₹?\s*\d+", msg):
+        new_limit = int(msg.strip("₹ "))
+    if reprice and msg in YES_WORDS:
+        state["reprice"] = reprice
+        return "What amount should I use as your new price limit?"
+    if msg in YES_WORDS and offer:
+        if await call("view_cart", {}) != offer["cart"]:
+            return "Your cart or budget changed. Please request a fresh alternative."
+        await call("add_to_cart", offer["args"])
+        state["filters"] = offer["filters"]
+        msg = "preview"
+    if msg in YES_WORDS and preview:
         result = await call("place_order", preview)
         if result.get("challenge"):
             challenge = result["challenge"]
@@ -105,7 +265,7 @@ async def dialogue(text, state, call):
         state.clear()
         state["order"] = order["orderId"]
         return f"Order {order['orderId']} is {order['status']}."
-    if msg in ("no", "yes", "cancel preview"):
+    if msg in ("no", "cancel preview") or msg in YES_WORDS:
         return "Your cart is unchanged. Ask for a preview when you are ready."
     if msg.startswith(("track", "cancel")):
         oid = next(iter(re.findall(r"\b[a-f0-9]{20}\b", msg)), state.get("order"))
@@ -132,7 +292,9 @@ async def dialogue(text, state, call):
         if edit and len(selected) != 1:
             return "Which dish would you like to change?"
         f = state.get("filters", extract(msg)) if edit else extract(msg)
-        if not edit:
+        if reprice and new_limit is not None:
+            f = dict(reprice, cap=new_limit)
+        elif not edit:
             interpreted = await interpret(text)
             if interpreted:
                 if interpreted.question:
@@ -168,7 +330,11 @@ async def dialogue(text, state, call):
         ):
             return "Which dish or cuisine would you like?"
         if msg.startswith("make it"):
-            qty = 2 if "two" in msg else int(next(iter(re.findall(r"\d+", msg)), "0"))
+            word_qty = next(
+                (v for k, v in NUM_WORDS.items() if re.search(r"\b" + k + r"\b", msg)),
+                0,
+            )
+            qty = word_qty or int(next(iter(re.findall(r"\d+", msg)), "0"))
             if not qty:
                 return "What quantity would you like?"
             line = selected[0]
@@ -196,7 +362,12 @@ async def dialogue(text, state, call):
                     bounds = [v for v in (prior[key], f[key]) if v is not None]
                     f[key] = min(bounds) if bounds else None
             remaining_total = cart["total"] - (qty * old["price"] if old else 0)
-            available = f["cap"] - remaining_total if f["cap"] is not None else None
+            available = (
+                min(
+                    cart["budget"], f["cap"] if f["cap"] is not None else cart["budget"]
+                )
+                - remaining_total
+            )
             if qty < 1 or available is not None and available < 0:
                 return "No dish fits that quantity and limit."
             hits = await call(
@@ -211,7 +382,11 @@ async def dialogue(text, state, call):
                 },
             )
             choice = None
-            for r in hits["restaurants"]:
+            ordered_hits = sorted(
+                hits["restaurants"],
+                key=lambda r: (r["price"], r["eta"], -r["rating"]),
+            )
+            for r in ordered_hits:
                 if (
                     cart["items"]
                     and r["id"]
@@ -230,7 +405,9 @@ async def dialogue(text, state, call):
                     choice = min(choices, key=lambda d: (d["price"], d["eta"]))
                     break
             if not choice:
-                return "I couldn't find an eligible match. Which dish or flexible preference would you like to change?"
+                return await suggest_alternative(
+                    state, call, cart, f, qty, old, remaining_total, available
+                )
             await call(
                 "add_to_cart",
                 {

@@ -40,15 +40,15 @@ Run `.venv\Scripts\python verify.py` to start a disposable server on a free port
 
 | Local credential-free run, 40 attempted | Result |
 | --- | --- |
-| Task success | 35/40 (87.5%) |
+| Task success | 39/40 (97.5%) |
 | Detected constraint violations | 0 |
-| Mean MCP calls per case | 7.125 |
-| End-to-end latency after account setup | Median 168.5 ms, p95 565 ms |
+| Mean MCP calls per case | 9.5 |
+| End-to-end latency after account setup | Median 362.0 ms, p95 1,125 ms |
 | Metered model cost | USD 0. The local interpreter made zero provider calls. |
 
 The harness issues a fresh token for each case, uses ₹500 when the profile omits budget and records all attempted chat tool calls including refreshes. It checks returned carts against diet, allergen and budget rules, dialogue against the case expectations, and placement after scripted approval. These measures describe the local script and its assertions. Hidden task results and hosted latency are unknown. See [per-case records](docs/evidence/local-eval.json).
 
-**Walkthrough failure.** The first run scored 33/40. Dessert requests could select savory dishes under the cap. Mapping dessert to the catalogue cuisine fixed cases 13 and 27. Remaining failures are case 5 (the requested Pune paneer biryani cannot produce the expected high-total challenge), cases 15 and 29 (no eligible chicken biryani preview) and cases 20 and 34 (no eligible dessert selection). The harness counts them as failures. A separate real MCP test exercises an eligible high-total order through both approvals.
+**Walkthrough failure.** With no eligible dessert in Mumbai, Genie previously returned an empty cart. It now offers a specific affordable substitute and asks before adding it. The harness follows that additional turn, checks the accepted item against the quote, and still requires a separate yes for placement. In Hyderabad the seed confirms that even the cheapest eligible item exceeds the requested cap, so the harness checks for a question and an unchanged cart. Case 5 remains a failure against its original expectation: the ₹400 profile cannot exercise a challenge above ₹2,000. A separate real MCP test verifies both approvals for an eligible high-total cart. See the [five case outcomes](docs/tracker.md#five-previously-failing-cases).
 
 ## Runtime and deployment
 
