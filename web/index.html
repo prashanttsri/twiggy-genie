@@ -1,4 +1,167 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Twiggy Genie · Food ordering</title><link rel="stylesheet" href="/assets/style.css"></head><body>
-<header><b>twiggy<span>✳</span></b><span>Genie / Food ordering</span><button id="logout" hidden>Sign out</button></header>
-<main><section id="entry"><small>TWIGGY GENIE</small><h1>What sounds good?</h1><p>Choose your delivery city and food preferences to start ordering.</p><form id="auth"><label>Email<input name="email" type="email" required autocomplete="username"></label><label>Password<input name="password" type="password" minlength="8" required></label><fieldset id="prefs"><label>City<select name="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label><label>Diet<select name="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select></label><label>Address<input name="address"></label><label>Default budget (₹)<input name="budget" type="number" min="0" value="500" required></label><label>Allergens (comma-separated)<input name="allergens" placeholder="peanut, dairy"></label></fieldset><div><button>Create account</button> <button class="secondary" id="login" type="button">Sign in</button></div><output id="notice"></output></form></section>
-<div id="desk" hidden><section><small>GENIE / CHAT</small><h1>Let's order.</h1><p id="summary"></p><button type="button" class="secondary" id="editProfile">Edit delivery profile</button><div id="thread" aria-live="polite"></div><form id="composer"><input id="message" aria-label="Message Genie" placeholder="Try spicy vegetarian food under ₹300" required><button>Send</button></form></section><aside><small>YOUR ORDER</small><h2>Live cart</h2><div id="cart"></div><button class="secondary" id="preview">Preview order</button></aside></div></main><script src="/assets/client.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Twiggy Genie · Food ordering</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Twiggy Genie home">
+      <span class="brand-mark" aria-hidden="true">t</span>
+      <span class="brand-text">twiggy<span class="accent">.</span></span>
+      <span class="brand-tag">GENIE</span>
+    </a>
+    <div class="topbar-actions">
+      <span id="locationPill" class="location-pill" hidden></span>
+      <button id="logout" class="btn btn-ghost" hidden>Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="entry" class="auth-shell">
+      <div class="auth-hero">
+        <span class="eyebrow">AI FOOD ORDERING</span>
+        <h1>Order smart.<br>Eat safe.</h1>
+        <p class="hero-copy">
+          Swiggy-fast discovery meets strict diet, allergen, and budget guardrails.
+          Chat naturally, inspect your live cart, and confirm before every order.
+        </p>
+        <ul class="hero-list">
+          <li>
+            <span class="dot accent-bg"></span>
+            <div>
+              <strong>6 cities · 120 restaurants</strong>
+              <span>Filtered in real time for veg, jain, eggetarian &amp; nonveg</span>
+            </div>
+          </li>
+          <li>
+            <span class="dot green-bg"></span>
+            <div>
+              <strong>Allergen &amp; budget safe</strong>
+              <span>Zero unsafe dishes enforced directly on the server</span>
+            </div>
+          </li>
+          <li>
+            <span class="dot white-bg"></span>
+            <div>
+              <strong>Explicit consent</strong>
+              <span>Preview first, confirm with &ldquo;yes&rdquo;, double-check above ₹2,000</span>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <div class="auth-card">
+        <div id="authTabs" class="segmented" role="tablist" aria-label="Account access">
+          <button type="button" id="tabSignup" class="tab active" role="tab" aria-selected="true">Sign up</button>
+          <button type="button" id="tabLogin" class="tab" role="tab" aria-selected="false">Sign in</button>
+        </div>
+
+        <div class="card-head">
+          <h2 id="entryTitle">Create your account</h2>
+          <p id="entrySubtitle">Set your delivery city and food preferences to start ordering.</p>
+        </div>
+
+        <form id="auth" novalidate>
+          <div class="field-group">
+            <label for="authEmail">Email
+              <input id="authEmail" name="email" type="email" placeholder="you@example.com" required autocomplete="username">
+            </label>
+            <label for="authPassword">Password
+              <input id="authPassword" name="password" type="password" placeholder="At least 8 characters" minlength="8" required autocomplete="current-password">
+            </label>
+          </div>
+
+          <fieldset id="prefs">
+            <legend class="fieldset-label">Delivery &amp; food preferences</legend>
+            <div class="prefs-grid">
+              <label for="authCity">City
+                <select id="authCity" name="city">
+                  <option>Bengaluru</option>
+                  <option>Mumbai</option>
+                  <option>Delhi</option>
+                  <option>Hyderabad</option>
+                  <option>Chennai</option>
+                  <option>Pune</option>
+                </select>
+              </label>
+              <label for="authDiet">Diet
+                <select id="authDiet" name="diet">
+                  <option>veg</option>
+                  <option>jain</option>
+                  <option>eggetarian</option>
+                  <option>nonveg</option>
+                </select>
+              </label>
+              <label for="authAddress" class="span-2">Delivery address
+                <input id="authAddress" name="address" placeholder="Flat, street, landmark (optional)">
+              </label>
+              <label for="authBudget">Default budget (₹)
+                <input id="authBudget" name="budget" type="number" min="0" value="500" required>
+              </label>
+              <label for="authAllergens">Allergens
+                <input id="authAllergens" name="allergens" placeholder="peanut, dairy">
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="form-actions">
+            <button type="submit" id="primarySubmit" class="btn btn-primary">Create account</button>
+            <button type="button" id="login" class="btn btn-secondary">Sign in</button>
+            <button type="button" id="cancelProfile" class="btn btn-ghost" hidden>Cancel</button>
+          </div>
+
+          <output id="notice" class="notice" role="status"></output>
+        </form>
+      </div>
+    </section>
+
+    <div id="desk" class="desk" hidden>
+      <section class="chat-panel">
+        <div class="desk-head">
+          <div>
+            <span class="eyebrow">GENIE / ORDERING</span>
+            <h1>What sounds good?</h1>
+            <p id="summary" class="profile-summary"></p>
+          </div>
+          <button type="button" class="btn btn-outline" id="editProfile">Edit delivery profile</button>
+        </div>
+
+        <div class="quick-chips" aria-label="Quick prompts">
+          <button type="button" class="chip" data-prompt="spicy vegetarian food under 300 within 30 minutes">Spicy veg under ₹300</button>
+          <button type="button" class="chip" data-prompt="something nice">Surprise me</button>
+          <button type="button" class="chip" data-prompt="view cart">View cart</button>
+          <button type="button" class="chip" data-prompt="track">Track order</button>
+        </div>
+
+        <div id="thread" class="thread" aria-live="polite"></div>
+
+        <form id="composer" class="composer">
+          <button type="button" id="voiceBtn" class="btn btn-icon" aria-label="Voice input" title="Speak your order">Mic</button>
+          <input id="message" aria-label="Message Genie" placeholder="Ask for a dish, edit quantity, or say preview..." required>
+          <button type="button" id="speakToggle" class="btn btn-icon" aria-pressed="false" aria-label="Toggle voice replies" title="Read replies aloud">Audio</button>
+          <button type="submit" class="btn btn-accent">Send</button>
+        </form>
+      </section>
+
+      <aside class="cart-panel">
+        <div class="cart-head">
+          <span class="eyebrow">YOUR ORDER</span>
+          <h2>Live cart</h2>
+        </div>
+
+        <div id="cart" class="cart-body"></div>
+
+        <div class="cart-actions">
+          <button type="button" class="btn btn-primary btn-block" id="preview">Preview order</button>
+          <p class="safety-note">No order is placed until you review the preview and reply &ldquo;yes&rdquo;. Orders above ₹2,000 ask a second time.</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/assets/client.js"></script>
+</body>
+</html>
