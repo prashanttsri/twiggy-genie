@@ -63,6 +63,16 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertLess(cart["total"], 200)
             self.assertIn("Place this order?", preview)
 
+    async def test_healthz(self):
+        async with httpx.AsyncClient(base_url=BASE) as http:
+            resp = await http.get("/healthz")
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertEqual(body["status"], "ok")
+            self.assertEqual(body["restaurants"], 120)
+            self.assertEqual(body["dishes"], 3000)
+            self.assertEqual(body["cities"], 6)
+
     async def test_real_transport(self):
         profile = {
             "city": "Bengaluru",

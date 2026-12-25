@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    disk:
+      name: twiggy-data
+      mountPath: /var/lib/twiggy
+      sizeGB: 1
+    envVars:
+      - key: TWIGGY_DB
+        value: /var/lib/twiggy/store.sqlite
+      - key: TWIGGY_INTERNAL_URL
+        value: http://127.0.0.1:8000
+      - key: TWIGGY_STEP_SECONDS
+        value: "60"
+      - key: TWIGGY_HOSTS
+        sync: false
+      - key: TWIGGY_MODEL_URL
+        sync: false
+      - key: TWIGGY_MODEL
+        sync: false
+      - key: TWIGGY_MODEL_KEY
+        sync: false

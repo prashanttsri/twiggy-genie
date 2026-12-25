@@ -336,6 +336,18 @@ app.include_router(chat_router(owner))
 app.mount("/assets", StaticFiles(directory=core.ROOT / "web"), name="assets")
 
 
+@app.get("/healthz")
+def healthz():
+    with core.transaction() as db:
+        db.execute("SELECT 1").fetchone()
+    return {
+        "status": "ok",
+        "restaurants": len(core.restaurants),
+        "dishes": len(core.dishes),
+        "cities": len(core.cities),
+    }
+
+
 @app.get("/")
 def home():
     return FileResponse(core.ROOT / "web" / "index.html")
