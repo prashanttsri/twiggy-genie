@@ -12,11 +12,14 @@ Start here for the current build. The SRS plan in agent-plan.md describes scope 
 | Safe alternatives | 8f9df64 | Genie quotes an eligible substitute, waits for acceptance, then previews the cart for separate order approval. Read the five cases below before changing fallback or scoring. |
 | Genie speed & Hinglish | 2636388 | `genie.py` precompiles catalogue/regex lookups, sorts hits by `(price, eta, -rating)`, early-exits substitute scans, and adds Hinglish/word-number/allergen-alias parsing. `verify.py`: 5/5 tests OK, 39/40 passed, 0 violations, **9.5** mean calls (down from 15.425), **362.0 ms** p50 (down from 466.5 ms), **1,125 ms** p95 (down from 2,638 ms). `README.md` updated. UI redesign + Voice ordering remain local pending next commit. |
 | Deployment readiness | f2c1475 | Added unauthenticated `GET /healthz`, dynamic `${PORT:-8000}` in `Dockerfile`, `render.yaml` blueprint with persistent disk at `/var/lib/twiggy`, and `test_healthz` (`6/6` tests OK). |
-| G3 Live order tracking | main | Added authenticated SSE endpoint `GET /api/orders/{orderId}/stream`, 5-step order status stepper card, cancel shortcut while `PLACED`, and live chat status pushes. |
+| G3 Live order tracking | ef1531d | Added authenticated SSE endpoint `GET /api/orders/{orderId}/stream`, 5-step order status stepper card, cancel shortcut while `PLACED`, and live chat status pushes. |
+| G2 Order history & reconnect | 299d105 | Added authenticated `GET /api/orders`, `"Your usual: <dish>"` quick reorder chip, and active-order live tracker auto-reconnect on reload. |
+| G2/G3 verification & docs sync | local | Added `test_orders_and_sse` in `test_contract.py`. `verify.py`: `7/7` tests OK (14.004s), `39/40` passed, `0` violations, `9.5` mean calls, `396.0 ms` p50, `1,167 ms` p95, USD 0. Synced `README.md` and `docs/tracker.md`. |
 
 ## Evidence for the next contributor
 
-- Run `python verify.py` in the project environment. It creates a temporary database and server, verifies identity, tool discovery, schemas, isolation, consent and simulator behavior, then runs all 40 cases through chat and authenticated MCP.
+- Run `python verify.py` in the project environment. It creates a temporary database and server, verifies identity, tool discovery, schemas, isolation, consent, `/healthz`, `GET /api/orders`, SSE order streaming, and simulator behavior, then runs all 40 cases through chat and authenticated MCP.
+- Latest local run after adding `test_orders_and_sse`: `7/7` tests OK (`14.004s`), `39/40` passed (`97.5%`), `0` violations, `9.5` mean calls, `396.0 ms` p50, `1,167 ms` p95, USD 0.
 - Run evidence includes the first reply, accepted substitution, independently verified price-limit refusal, tool calls, failures and timings. See [per-case results](evidence/local-eval.json) and [current aggregate metrics](../README.md).
 - A Chromium smoke exercised signup, one clarification, the live cart, visible preview, approval, tracking, cancellation and a profile budget change. The optional external model requires provider-specific testing. Published evaluation numbers use the local interpreter.
 - The configured GitHub repository was observable as public. Code and dataset live on the feature branch. The local app address is `http://127.0.0.1:8000`.

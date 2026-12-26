@@ -73,6 +73,50 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(body["dishes"], 3000)
             self.assertEqual(body["cities"], 6)
 
+    async def test_orders_and_sse(self):
+        profile = {
+            "city": "Bengaluru",
+            "budget": 1000,
+            "allergens": ["peanut"],
+            "diet": "veg",
+        }
+        async with httpx.AsyncClient(base_url=BASE) as http:
+            tok_a = (await http.post("/api/eval/token", json=profile)).json()["token"]
+            tok_b = (await http.post("/api/eval/token", json=profile)).json()["token"]
+            http.headers["Authorization"] = "Bearer " + tok_a
+            self.assertEqual((await http.get("/api/orders")).json()["orders"], [])
+            await http.post("/api/cart/items", json={"dishId": "D0001", "quantity": 1})
+            cid = (await http.post("/api/orders/preview")).json()["confirmationId"]
+            order = (
+                await http.post("/api/orders", json={"confirmationId": cid})
+            ).json()["order"]
+            oid = order["orderId"]
+            orders = (await http.get("/api/orders")).json()["orders"]
+            self.assertEqual(len(orders), 1)
+            self.assertEqual(orders[0]["orderId"], oid)
+            self.assertEqual(orders[0]["status"], "PLACED")
+            # Cancel before opening stream so SSE emits terminal CANCELLED event and closes cleanly.
+            self.assertEqual(
+                (await http.post(f"/api/orders/{oid}/cancel")).json()["status"],
+                "CANCELLED",
+            )
+            async with http.stream("GET", f"/api/orders/{oid}/stream") as stream:
+                self.assertEqual(stream.status_code, 200)
+                self.assertIn("text/event-stream", stream.headers["content-type"])
+                payloads = [
+                    json.loads(line.removeprefix("data: "))
+                    async for line in stream.aiter_lines()
+                    if line.startswith("data: ")
+                ]
+            self.assertTrue(payloads)
+            self.assertEqual(payloads[-1]["status"], "CANCELLED")
+            # Another user cannot list or stream someone else's order.
+            http.headers["Authorization"] = "Bearer " + tok_b
+            self.assertEqual((await http.get("/api/orders")).json()["orders"], [])
+            self.assertEqual(
+                (await http.get(f"/api/orders/{oid}/stream")).status_code, 409
+            )
+
     async def test_real_transport(self):
         profile = {
             "city": "Bengaluru",

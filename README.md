@@ -43,7 +43,7 @@ Run `.venv\Scripts\python verify.py` to start a disposable server on a free port
 | Task success | 39/40 (97.5%) |
 | Detected constraint violations | 0 |
 | Mean MCP calls per case | 9.5 |
-| End-to-end latency after account setup | Median 362.0 ms, p95 1,125 ms |
+| End-to-end latency after account setup | Median 396.0 ms, p95 1,167 ms |
 | Metered model cost | USD 0. The local interpreter made zero provider calls. |
 
 The harness issues a fresh token for each case, uses ₹500 when the profile omits budget and records all attempted chat tool calls including refreshes. It checks returned carts against diet, allergen and budget rules, dialogue against the case expectations, and placement after scripted approval. These measures describe the local script and its assertions. Hidden task results and hosted latency are unknown. See [per-case records](docs/evidence/local-eval.json).
@@ -54,6 +54,8 @@ The harness issues a fresh token for each case, uses ₹500 when the profile omi
 
 FastAPI serves commerce, MCP and the browser on one origin. SQLite stores profiles, credentials, carts, previews and orders. The official Python MCP SDK supplies server and client transport. The default local language interpreter supports the demonstrated requests. For broader interpretation, configure TWIGGY_MODEL_URL, TWIGGY_MODEL and optionally TWIGGY_MODEL_KEY for a compatible function-calling chat completions provider. Only the optional adapter sends meal text to that provider. A live model run and its metering remain outstanding.
 
-Use [.env.example](.env.example) as the environment template. Export variables or start uvicorn with `--env-file .env`. For a container, build with `docker build -t twiggy-genie .` and run with a writable persistent volume at `/var/lib/twiggy`, port 8000 and TWIGGY_HOSTS set to the public hostname. Forward HTTPS, bearer headers and streamed responses. TWIGGY_INTERNAL_URL should reach this same backend. Public deployment requires a host and persistent storage. Optional memory, push tracking and bonus features remain outside the current build.
+Use [.env.example](.env.example) as the environment template. Export variables or start uvicorn with `--env-file .env`. For a container, build with `docker build -t twiggy-genie .` and run with a writable persistent volume at `/var/lib/twiggy`, port 8000 (or `${PORT:-8000}`), and `TWIGGY_HOSTS` set to the public hostname. A [render.yaml](render.yaml) blueprint with a `/healthz` check and persistent disk is included. Forward HTTPS, bearer headers and streamed responses. `TWIGGY_INTERNAL_URL` should reach this same backend.
+
+Implemented optional enhancements include streaming replies with tool traces (G1), recent orders and `"Your usual?"` reorder suggestions via `GET /api/orders` (G2), live order tracking pushed into chat over SSE via `GET /api/orders/{orderId}/stream` (G3), browser voice ordering (Web Speech API), and Hinglish phrasing support. Public HTTPS deployment, live hosted model runs, group orders via shared link, and time/weather suggestions remain outside the current local build.
 
 AI usage log: Codex assisted with requirements mapping, seed inspection, implementation, test generation, local verification and documentation. Review [architecture](ARCHITECTURE.md), [phase tracker](docs/tracker.md) and [agent plan](docs/agent-plan.md) for implementation decisions, observed gaps and walkthrough preparation.
