@@ -718,6 +718,97 @@ select option {
   color: var(--dim);
 }
 
+/* Live Order Tracker (G3 SSE) */
+.tracker-card {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+}
+
+.tracker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tracker-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 3px 9px;
+  border-radius: var(--pill);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tracker-badge.delivered {
+  color: var(--green);
+  background: rgba(0, 186, 124, 0.14);
+}
+
+.tracker-badge.cancelled {
+  color: var(--danger);
+  background: rgba(244, 33, 46, 0.14);
+}
+
+.tracker-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.tracker-steps {
+  list-style: none;
+  margin: 2px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.tracker-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--dim);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+
+.tracker-steps li::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.tracker-steps li.done {
+  color: var(--text);
+}
+
+.tracker-steps li.done::before {
+  background: var(--green);
+}
+
+.tracker-steps li.current {
+  color: var(--white);
+  font-weight: 700;
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.tracker-steps li.current::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
 /* Custom scrollbar */
 .thread::-webkit-scrollbar {
   width: 6px;

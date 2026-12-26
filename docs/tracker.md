@@ -11,6 +11,8 @@ Start here for the current build. The SRS plan in agent-plan.md describes scope 
 | Release handoff | 5a85631 | Local profile editor, optional tool-calling language adapter, setup guide, architecture, browser smoke and measured evidence. Remote branch is `origin/codex/twiggy-build`. |
 | Safe alternatives | 8f9df64 | Genie quotes an eligible substitute, waits for acceptance, then previews the cart for separate order approval. Read the five cases below before changing fallback or scoring. |
 | Genie speed & Hinglish | 2636388 | `genie.py` precompiles catalogue/regex lookups, sorts hits by `(price, eta, -rating)`, early-exits substitute scans, and adds Hinglish/word-number/allergen-alias parsing. `verify.py`: 5/5 tests OK, 39/40 passed, 0 violations, **9.5** mean calls (down from 15.425), **362.0 ms** p50 (down from 466.5 ms), **1,125 ms** p95 (down from 2,638 ms). `README.md` updated. UI redesign + Voice ordering remain local pending next commit. |
+| Deployment readiness | f2c1475 | Added unauthenticated `GET /healthz`, dynamic `${PORT:-8000}` in `Dockerfile`, `render.yaml` blueprint with persistent disk at `/var/lib/twiggy`, and `test_healthz` (`6/6` tests OK). |
+| G3 Live order tracking | main | Added authenticated SSE endpoint `GET /api/orders/{orderId}/stream`, 5-step order status stepper card, cancel shortcut while `PLACED`, and live chat status pushes. |
 
 ## Evidence for the next contributor
 

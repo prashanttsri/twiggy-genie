@@ -158,6 +158,22 @@
           <button type="button" class="btn btn-primary btn-block" id="preview">Preview order</button>
           <p class="safety-note">No order is placed until you review the preview and reply &ldquo;yes&rdquo;. Orders above ₹2,000 ask a second time.</p>
         </div>
+
+        <div id="trackerCard" class="tracker-card" hidden>
+          <div class="tracker-head">
+            <span class="eyebrow">LIVE TRACKING</span>
+            <span id="trackerBadge" class="tracker-badge">PLACED</span>
+          </div>
+          <p id="trackerMeta" class="tracker-meta"></p>
+          <ol id="trackerSteps" class="tracker-steps" aria-label="Order status">
+            <li data-step="PLACED">Placed</li>
+            <li data-step="ACCEPTED">Accepted</li>
+            <li data-step="PREPARING">Preparing</li>
+            <li data-step="OUT_FOR_DELIVERY">Out for delivery</li>
+            <li data-step="DELIVERED">Delivered</li>
+          </ol>
+          <button type="button" id="cancelOrderBtn" class="btn btn-outline btn-block" hidden>Cancel order</button>
+        </div>
       </aside>
     </div>
   </main>

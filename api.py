@@ -7,7 +7,7 @@ from contextvars import ContextVar
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -323,6 +323,35 @@ def place(body: Approval):
 @app.get("/api/orders/{orderId}")
 def track(orderId: str):
     return track_order(orderId)
+
+
+@app.get("/api/orders/{orderId}/stream")
+async def stream_order(orderId: str, request: Request):
+    uid = owner.get()
+    # Validate ownership immediately before opening the SSE stream.
+    initial = core.operate(uid, "track_order", {"orderId": orderId})
+
+    async def events():
+        last = None
+        current = initial
+        while True:
+            status = current["status"]
+            if status != last:
+                yield f"data: {json.dumps(current)}\n\n"
+                last = status
+            if status in ("DELIVERED", "CANCELLED") or await request.is_disconnected():
+                break
+            await asyncio.sleep(2)
+            try:
+                current = core.operate(uid, "track_order", {"orderId": orderId})
+            except core.Denied:
+                break
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/api/orders/{orderId}/cancel")

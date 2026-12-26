@@ -229,17 +229,83 @@ if (!("speechSynthesis" in window)) {
   };
 }
 
-// Hook TTS into completed replies by observing new answer paragraphs
+// Hook TTS & live SSE order tracking (G3) into completed replies
+const ORDER_FLOW = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+const ORDER_ID_RE = /\bOrder ([a-f0-9]{20}) is (PLACED|ACCEPTED|PREPARING|OUT_FOR_DELIVERY|DELIVERED|CANCELLED)/;
+let trackController = null;
+let trackedOrderId = null;
+
+function renderTracker(order) {
+  const card = el("trackerCard");
+  const badge = el("trackerBadge");
+  const meta = el("trackerMeta");
+  const cancelBtn = el("cancelOrderBtn");
+  card.hidden = false;
+  badge.textContent = order.status;
+  badge.className = "tracker-badge" + (order.status === "DELIVERED" ? " delivered" : order.status === "CANCELLED" ? " cancelled" : "");
+  meta.textContent = "#" + order.orderId.slice(0, 8) + " · ₹" + order.total + " · " + order.eta + " min";
+  const idx = ORDER_FLOW.indexOf(order.status);
+  for (const li of el("trackerSteps").querySelectorAll("li")) {
+    const stepIdx = ORDER_FLOW.indexOf(li.dataset.step);
+    li.classList.toggle("done", idx >= 0 && stepIdx < idx);
+    li.classList.toggle("current", stepIdx === idx && order.status !== "CANCELLED");
+  }
+  cancelBtn.hidden = order.status !== "PLACED";
+}
+
+async function watchOrder(orderId) {
+  if (trackedOrderId === orderId && trackController) return;
+  if (trackController) trackController.abort();
+  trackedOrderId = orderId;
+  const controller = new AbortController();
+  trackController = controller;
+  let lastStatus = null;
+  try {
+    const response = await fetch("/api/orders/" + orderId + "/stream", {
+      headers: { Authorization: "Bearer " + token },
+      signal: controller.signal
+    });
+    if (!response.ok || !response.body) return;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buf += chunk.value;
+      const events = buf.split("\n\n");
+      buf = events.pop();
+      for (const raw of events) {
+        if (!raw.startsWith("data: ")) continue;
+        const order = JSON.parse(raw.slice(6));
+        renderTracker(order);
+        if (lastStatus && order.status !== lastStatus) {
+          item(el("thread"), "article", "Live update: Order " + order.orderId + " is now " + order.status + ".").scrollIntoView({ block: "nearest" });
+        }
+        lastStatus = order.status;
+      }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") console.warn("Tracking stream ended:", e.message);
+  } finally {
+    if (trackController === controller) trackController = null;
+  }
+}
+
+el("cancelOrderBtn").onclick = () => {
+  if (trackedOrderId) send("cancel " + trackedOrderId);
+};
+
 const origSend = send;
 send = async text => {
   const before = el("thread").children.length;
   await origSend(text);
-  if (!speakReplies) return;
   const articles = el("thread").children;
-  if (articles.length > before) {
-    const p = articles[articles.length - 1].querySelector("p");
-    if (p) speakText(p.textContent);
-  }
+  if (articles.length <= before) return;
+  const p = articles[articles.length - 1].querySelector("p");
+  if (!p) return;
+  if (speakReplies) speakText(p.textContent);
+  const match = ORDER_ID_RE.exec(p.textContent);
+  if (match) watchOrder(match[1]);
 };
 
 el("editProfile").onclick = async () => {
