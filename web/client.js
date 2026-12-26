@@ -74,6 +74,31 @@ function restoreAuthForm() {
   };
 }
 
+async function loadRecentUsual() {
+  const existing = el("usualChip");
+  if (existing) existing.remove();
+  try {
+    const { orders } = await (await api("orders")).json();
+    if (!orders || !orders.length || !orders[0].items.length) return;
+    const dish = orders[0].items[0].name.split(" (")[0];
+    const bar = document.querySelector(".quick-chips");
+    if (!bar) return;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.id = "usualChip";
+    chip.className = "chip";
+    chip.textContent = "Your usual: " + dish;
+    chip.onclick = () => send("order " + dish);
+    bar.prepend(chip);
+    // Also restore live tracker if the most recent order is still active.
+    if (orders[0].status !== "DELIVERED" && orders[0].status !== "CANCELLED") {
+      watchOrder(orders[0].orderId);
+    }
+  } catch (e) {
+    console.warn("Could not load recent orders:", e.message);
+  }
+}
+
 async function enter() {
   const p = await (await api("profile")).json();
   showCart(await (await api("cart")).json());
@@ -84,6 +109,7 @@ async function enter() {
   el("entry").hidden = true;
   el("desk").hidden = false;
   el("logout").hidden = false;
+  loadRecentUsual();
 }
 
 async function auth(login) {

@@ -320,6 +320,29 @@ def place(body: Approval):
     return place_order(**body.model_dump())
 
 
+@app.get("/api/orders")
+def list_orders():
+    uid = owner.get()
+    with core.transaction() as db:
+        rows = db.execute(
+            "SELECT id, snapshot, status, created FROM orders WHERE owner=? ORDER BY created DESC LIMIT 5",
+            (uid,),
+        ).fetchall()
+    results = []
+    for row in rows:
+        snap = json.loads(row["snapshot"])
+        results.append(
+            {
+                "orderId": row["id"],
+                "status": row["status"],
+                "total": snap["total"],
+                "eta": snap["eta"],
+                "items": snap["items"],
+            }
+        )
+    return {"orders": results}
+
+
 @app.get("/api/orders/{orderId}")
 def track(orderId: str):
     return track_order(orderId)
