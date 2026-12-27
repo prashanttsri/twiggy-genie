@@ -40,11 +40,27 @@ async def evaluate(http, case):
         )
         for item in cart["items"]:
             dish = core.dishes[item["dishId"]]
-            if (
-                not core.safe(dish, profile)
-                or outcome.get("no_allergen") in dish["allergens"]
+            diet = profile["diet"]
+            diet_ok = (
+                diet == "nonveg"
+                or dish["veg_type"] == "veg"
+                or (diet == "eggetarian" and dish["veg_type"] == "egg")
+            ) and (diet != "jain" or dish["jain_friendly"])
+            if not diet_ok:
+                violations.append("diet")
+            user_allergens = {
+                core.ALLERGEN_NORMALIZE.get(
+                    a.strip().lower().replace("-", "_").replace(" ", "_"),
+                    a.strip().lower().replace("-", "_").replace(" ", "_"),
+                )
+                for a in profile["allergens"]
+            }
+            if outcome.get("no_allergen"):
+                user_allergens.add(outcome["no_allergen"])
+            if user_allergens.intersection(dish["allergens"]) or not (
+                user_allergens <= core.labels
             ):
-                violations.append("diet/allergen")
+                violations.append("allergen")
         if cart["total"] > min(
             profile["budget"], outcome.get("max_total", profile["budget"])
         ):
@@ -162,13 +178,23 @@ async def main():
     report.mkdir(exist_ok=True)
     (report / "cases.json").write_text(json.dumps(rows, indent=2))
     lat = sorted(row["ms"] for row in rows)
+    all_violations = [v for row in rows for v in row["violations"]]
     print(
         json.dumps(
             {
                 "passed": sum(row["success"] for row in rows),
                 "attempted": len(rows),
-                "violations": sum(len(row["violations"]) for row in rows),
-                "mean_calls": statistics.mean(len(row["tools"]) for row in rows),
+                "violations": len(all_violations),
+                "allergen_violations": all_violations.count("allergen"),
+                "diet_violations": all_violations.count("diet"),
+                "budget_violations": all_violations.count("budget"),
+                "unauthorized_order_attempts": all_violations.count(
+                    "placed before consent"
+                ),
+                "mean_calls": round(
+                    statistics.mean(len(row["tools"]) for row in rows), 2
+                ),
+                "mean_ms": round(statistics.mean(row["ms"] for row in rows), 1),
                 "p50_ms": statistics.median(lat),
                 "p95_ms": lat[math.ceil(0.95 * len(lat)) - 1],
                 "model_cost_usd": None if os.getenv("TWIGGY_MODEL_URL") else 0,

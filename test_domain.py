@@ -72,3 +72,48 @@ class Policy(unittest.TestCase):
         )
         with self.assertRaises(core.Denied):
             core.login("user@example.test", "incorrect")
+
+    def test_diets_allergens_and_closed_restaurant(self):
+        # Allergen alias normalization must block matching dishes without hiding safe ones.
+        veg_nut_profile = {"diet": "veg", "allergens": ["Tree Nuts", "peanuts"]}
+        safe_dish = next(
+            d
+            for d in core.dishes.values()
+            if d["veg_type"] == "veg"
+            and "tree_nut" not in d["allergens"]
+            and "peanut" not in d["allergens"]
+        )
+        nut_dish = next(
+            d
+            for d in core.dishes.values()
+            if d["veg_type"] == "veg" and "tree_nut" in d["allergens"]
+        )
+        self.assertTrue(core.safe(safe_dish, veg_nut_profile))
+        self.assertFalse(core.safe(nut_dish, veg_nut_profile))
+
+        # Diet enforcement across all 4 eval contract values.
+        veg_dish = next(d for d in core.dishes.values() if d["veg_type"] == "veg" and d["jain_friendly"])
+        non_jain_veg = next(d for d in core.dishes.values() if d["veg_type"] == "veg" and not d["jain_friendly"])
+        egg_dish = next(d for d in core.dishes.values() if d["veg_type"] == "egg")
+        nonveg_dish = next(d for d in core.dishes.values() if d["veg_type"] == "nonveg")
+        self.assertTrue(core.safe(veg_dish, {"diet": "jain", "allergens": []}))
+        self.assertFalse(core.safe(non_jain_veg, {"diet": "jain", "allergens": []}))
+        self.assertTrue(core.safe(egg_dish, {"diet": "eggetarian", "allergens": []}))
+        self.assertFalse(core.safe(egg_dish, {"diet": "veg", "allergens": []}))
+        self.assertFalse(core.safe(nonveg_dish, {"diet": "eggetarian", "allergens": []}))
+        self.assertTrue(core.safe(nonveg_dish, {"diet": "nonveg", "allergens": []}))
+
+        # Closed restaurants cannot accept orders.
+        closed = next(r for r in core.restaurants.values() if not r["is_open"])
+        closed_dish = next(
+            d for d in core.dishes.values() if d["restaurant_id"] == closed["id"]
+        )
+        u = core.principal(
+            core.register(
+                core.Profile(
+                    city=closed["city"], diet="nonveg", budget=5000, allergens=[]
+                )
+            )["token"]
+        )
+        with self.assertRaises(core.Denied):
+            core.operate(u, "add_to_cart", {"dishId": closed_dish["id"], "quantity": 1})

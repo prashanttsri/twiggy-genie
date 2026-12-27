@@ -11,8 +11,6 @@ services:
     envVars:
       - key: TWIGGY_DB
         value: /var/lib/twiggy/store.sqlite
-      - key: TWIGGY_INTERNAL_URL
-        value: http://127.0.0.1:8000
       - key: TWIGGY_STEP_SECONDS
         value: "60"
       - key: TWIGGY_HOSTS

@@ -118,14 +118,24 @@ def principal(token):
         return row[0] if row else None
 
 
+ALLERGEN_NORMALIZE = {
+    "peanuts": "peanut",
+    "tree_nuts": "tree_nut",
+    "nuts": "tree_nut",
+    "eggs": "egg",
+    "soybean": "soy",
+    "soybeans": "soy",
+    "soya": "soy",
+    "prawns": "shellfish",
+    "shrimp": "shellfish",
+}
+
+
 def safe(d, p, extra=()):
-    exclusions = {
-        a.strip().lower().replace("-", "_").replace(" ", "_")
-        for a in [*p["allergens"], *extra]
-    }
-    if "peanuts" in exclusions:
-        exclusions.remove("peanuts")
-        exclusions.add("peanut")
+    exclusions = set()
+    for a in [*p["allergens"], *extra]:
+        norm = a.strip().lower().replace("-", "_").replace(" ", "_")
+        exclusions.add(ALLERGEN_NORMALIZE.get(norm, norm))
     diet = p["diet"]
     return (
         exclusions <= labels

@@ -443,7 +443,10 @@ def chat_router(owner):
                                 "SELECT dialogue FROM users WHERE id=?", (uid,)
                             ).fetchone()[0]
                         )
-                    base = os.getenv("TWIGGY_INTERNAL_URL", "http://127.0.0.1:8000")
+                    base = os.getenv(
+                        "TWIGGY_INTERNAL_URL",
+                        f"http://127.0.0.1:{os.getenv('PORT', '8000')}",
+                    )
                     async with httpx.AsyncClient(headers=headers, timeout=30) as http:
                         async with streamable_http_client(
                             base + "/mcp", http_client=http

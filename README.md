@@ -41,9 +41,9 @@ Run `.venv\Scripts\python verify.py` to start a disposable server on a free port
 | Local credential-free run, 40 attempted | Result |
 | --- | --- |
 | Task success | 39/40 (97.5%) |
-| Detected constraint violations | 0 |
+| Detected constraint violations | 0 (`0` allergen, `0` diet, `0` budget, `0` unauthorized order attempts) |
 | Mean MCP calls per case | 9.5 |
-| End-to-end latency after account setup | Median 396.0 ms, p95 1,167 ms |
+| End-to-end latency after account setup | Mean 472.8 ms, median 375.5 ms, p95 1,185 ms |
 | Metered model cost | USD 0. The local interpreter made zero provider calls. |
 
 The harness issues a fresh token for each case, uses ₹500 when the profile omits budget and records all attempted chat tool calls including refreshes. It checks returned carts against diet, allergen and budget rules, dialogue against the case expectations, and placement after scripted approval. These measures describe the local script and its assertions. Hidden task results and hosted latency are unknown. See [per-case records](docs/evidence/local-eval.json).
@@ -54,8 +54,23 @@ The harness issues a fresh token for each case, uses ₹500 when the profile omi
 
 FastAPI serves commerce, MCP and the browser on one origin. SQLite stores profiles, credentials, carts, previews and orders. The official Python MCP SDK supplies server and client transport. The default local language interpreter supports the demonstrated requests. For broader interpretation, configure TWIGGY_MODEL_URL, TWIGGY_MODEL and optionally TWIGGY_MODEL_KEY for a compatible function-calling chat completions provider. Only the optional adapter sends meal text to that provider. A live model run and its metering remain outstanding.
 
-Use [.env.example](.env.example) as the environment template. Export variables or start uvicorn with `--env-file .env`. For a container, build with `docker build -t twiggy-genie .` and run with a writable persistent volume at `/var/lib/twiggy`, port 8000 (or `${PORT:-8000}`), and `TWIGGY_HOSTS` set to the public hostname. A [render.yaml](render.yaml) blueprint with a `/healthz` check and persistent disk is included. Forward HTTPS, bearer headers and streamed responses. `TWIGGY_INTERNAL_URL` should reach this same backend.
+Use [.env.example](.env.example) as the environment template. Export variables or start uvicorn with `--env-file .env`. For a container, build with `docker build -t twiggy-genie .` and run with a writable persistent volume at `/var/lib/twiggy`, port 8000 (or `${PORT:-8000}`), and `TWIGGY_HOSTS` set to the public hostname. A [render.yaml](render.yaml) blueprint with a `/healthz` check and persistent disk is included. Forward HTTPS, bearer headers and streamed responses. `TWIGGY_INTERNAL_URL` defaults automatically to `http://127.0.0.1:${PORT:-8000}` on the same backend.
 
-Implemented optional enhancements include streaming replies with tool traces (G1), recent orders and `"Your usual?"` reorder suggestions via `GET /api/orders` (G2), live order tracking pushed into chat over SSE via `GET /api/orders/{orderId}/stream` (G3), browser voice ordering (Web Speech API), and Hinglish phrasing support. Public HTTPS deployment, live hosted model runs, group orders via shared link, and time/weather suggestions remain outside the current local build.
+### MCP Tools
+
+All eight tools live on `/mcp` (Streamable HTTP, bearer-authenticated per user, typed input/output schemas):
+
+| Tool | Purpose |
+| --- | --- |
+| `search_restaurants` | Find open restaurants in the user's city with at least one eligible dish matching filters |
+| `get_menu` | Return eligible dishes with price, spice, allergens, tags and ETA (descriptions omitted) |
+| `add_to_cart` | Add, set, replace or remove a cart line with server-side diet, allergen, closed-restaurant and budget checks |
+| `view_cart` | Read the authenticated user's cart and saved budget |
+| `preview_order` | Revalidate the cart and return a single-use `confirmationId` (5-minute TTL) |
+| `place_order` | Place an order using a valid `confirmationId`; returns a second-confirmation challenge above ₹2,000 |
+| `track_order` | Read the owned order's current simulator status |
+| `cancel_order` | Cancel an owned order while its status is `PLACED` |
+
+Implemented optional enhancements include streaming replies with tool traces (G1), recent orders and `"Your usual?"` reorder suggestions via `GET /api/orders` (G2), live order tracking pushed into chat over SSE via `GET /api/orders/{orderId}/stream` (G3), browser voice ordering (Web Speech API), and Hinglish phrasing support. Known limitations: ETA uses city centroids (not geocoded addresses), restaurant hours follow the seed's `is_open` flag, live hosted LLM testing (`TWIGGY_MODEL_URL`) is outstanding, and public HTTPS deployment requires your hosting account. Group orders via shared link and time/weather suggestions are not built.
 
 AI usage log: Codex assisted with requirements mapping, seed inspection, implementation, test generation, local verification and documentation. Review [architecture](ARCHITECTURE.md), [phase tracker](docs/tracker.md) and [agent plan](docs/agent-plan.md) for implementation decisions, observed gaps and walkthrough preparation.

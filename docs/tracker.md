@@ -14,7 +14,8 @@ Start here for the current build. The SRS plan in agent-plan.md describes scope 
 | Deployment readiness | f2c1475 | Added unauthenticated `GET /healthz`, dynamic `${PORT:-8000}` in `Dockerfile`, `render.yaml` blueprint with persistent disk at `/var/lib/twiggy`, and `test_healthz` (`6/6` tests OK). |
 | G3 Live order tracking | ef1531d | Added authenticated SSE endpoint `GET /api/orders/{orderId}/stream`, 5-step order status stepper card, cancel shortcut while `PLACED`, and live chat status pushes. |
 | G2 Order history & reconnect | 299d105 | Added authenticated `GET /api/orders`, `"Your usual: <dish>"` quick reorder chip, and active-order live tracker auto-reconnect on reload. |
-| G2/G3 verification & docs sync | local | Added `test_orders_and_sse` in `test_contract.py`. `verify.py`: `7/7` tests OK (14.004s), `39/40` passed, `0` violations, `9.5` mean calls, `396.0 ms` p50, `1,167 ms` p95, USD 0. Synced `README.md` and `docs/tracker.md`. |
+| G2/G3 verification & docs sync | 81798f2 | Added `test_orders_and_sse` in `test_contract.py`. `verify.py`: `7/7` tests OK (14.004s), `39/40` passed, `0` violations, `9.5` mean calls, `396.0 ms` p50, `1,167 ms` p95, USD 0. Synced `README.md` and `docs/tracker.md`. |
+| Full audit & hardening | local | Fixed `ALLERGEN_NORMALIZE` in `core.py`, dynamic `$PORT` fallback for `TWIGGY_INTERNAL_URL` in `genie.py`/`render.yaml`, granular violation counters in `evaluate.py`, and added `test_diets_allergens_and_closed_restaurant` in `test_domain.py`. `verify.py`: `8/8` tests OK (`8.085s`), `39/40` passed (`0` allergen, `0` diet, `0` budget, `0` unauthorized orders), `9.5` mean calls, `472.8 ms` mean / `375.5 ms` p50 / `1,185 ms` p95, USD 0. Added Walkthrough Q&A to `ARCHITECTURE.md`. |
 
 ## Evidence for the next contributor
 
