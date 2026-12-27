@@ -11,6 +11,18 @@ const FRIENDLY_LABELS = {
   cancel_order: "Cancelled order",
 };
 
+function dishImageFor(name) {
+  const n = (name || "").toLowerCase();
+  if (/noodle|hakka|manchurian|fried rice|schezwan|kung pao/.test(n)) return "/assets/images/noodles.jpg";
+  if (/biryani|pulao|jeera rice|lemon rice/.test(n)) return "/assets/images/biryani.jpg";
+  if (/pani puri|bhel|vada pav|dabeli|pav bhaji|kathi roll|roll|chaat/.test(n) && !/sprouts/.test(n)) return "/assets/images/street_food.jpg";
+  if (/dosa|idli|vada|upma|sambar/.test(n)) return "/assets/images/dosa.jpg";
+  if (/prawn|fish|crab|chettinad/.test(n)) return "/assets/images/seafood.jpg";
+  if (/gulab|rasmalai|custard|brownie|chikki|dessert|kheer|halwa/.test(n)) return "/assets/images/dessert.jpg";
+  if (/salad|quinoa|sprouts|khichdi|grilled chicken bowl/.test(n)) return "/assets/images/healthy.jpg";
+  return "/assets/images/north_indian.jpg";
+}
+
 export function createActivityPanel(parent) {
   const wrap = node(parent, "details", "", "activity-panel");
   const summary = node(wrap, "summary", "", "activity-summary");
@@ -46,17 +58,26 @@ export function createActivityPanel(parent) {
 }
 
 export function renderDishCard(parent, d, onAdd) {
-  const card = node(parent, "div", "", "rec-card dish-card");
-  const top = node(card, "div", "", "rec-head");
+  const card = node(parent, "div", "", "rec-card dish-card dish-card-media");
+  const imgWrap = node(card, "div", "", "dish-thumb-wrap");
+  const img = document.createElement("img");
+  img.src = dishImageFor(d.name);
+  img.alt = d.name + " illustration";
+  img.className = "dish-thumb";
+  img.loading = "lazy";
+  imgWrap.append(img);
+
+  const body = node(card, "div", "", "dish-card-body");
+  const top = node(body, "div", "", "rec-head");
   const titleWrap = node(top, "div", "", "rec-title-wrap");
   const dotCls = d.veg_type === "veg" ? "diet-dot veg" : d.veg_type === "egg" ? "diet-dot egg" : "diet-dot nonveg";
   node(titleWrap, "span", "", dotCls);
   node(titleWrap, "strong", d.name, "rec-name");
   node(top, "span", "₹" + d.price, "rec-price");
 
-  node(card, "div", `${d.restaurant} · ${d.eta} min · ★ ${d.rating}`, "rec-sub");
+  node(body, "div", `${d.restaurant} · ${d.eta} min · ★ ${d.rating}`, "rec-sub");
 
-  const tags = node(card, "div", "", "tag-row");
+  const tags = node(body, "div", "", "tag-row");
   if (d.jain_friendly) node(tags, "span", "Jain-friendly", "badge badge-safe");
   if (d.spice_level > 0) node(tags, "span", "Spice " + d.spice_level + "/5", "badge badge-spice");
   if (d.allergens && d.allergens.length) {
@@ -66,10 +87,10 @@ export function renderDishCard(parent, d, onAdd) {
   }
 
   if (d.reason) {
-    node(card, "p", d.reason, "rec-reason");
+    node(body, "p", d.reason, "rec-reason");
   }
 
-  const actions = node(card, "div", "", "rec-actions");
+  const actions = node(body, "div", "", "rec-actions");
   const btn = node(actions, "button", "Add to cart", "btn btn-sm btn-primary");
   btn.type = "button";
   btn.onclick = () => onAdd(d, btn);

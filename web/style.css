@@ -185,9 +185,9 @@ input:focus, select:focus { border-color: var(--accent); }
 .sidebar { padding: 14px; gap: 16px; }
 .sidebar-section { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .conv-section { flex: 1; }
-.conv-list { overflow-y: auto; display: grid; gap: 4px; align-content: start; }
+.conv-list { overflow-y: auto; overflow-x: hidden; display: grid; gap: 4px; align-content: start; }
 .conv-item {
-  display: flex; align-items: center; gap: 4px; padding: 3px 4px;
+  display: flex; align-items: center; gap: 4px; padding: 3px 4px; min-width: 0;
   border-radius: 8px; border: 1px solid transparent;
 }
 .conv-item:hover { background: var(--surface-2); }
@@ -198,7 +198,7 @@ input:focus, select:focus { border-color: var(--accent); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .conv-item.active .conv-open { color: var(--accent); font-weight: 600; }
-.conv-actions { display: flex; opacity: 0.55; }
+.conv-actions { display: flex; flex-shrink: 0; opacity: 0.65; }
 .conv-item:hover .conv-actions, .conv-item.active .conv-actions { opacity: 1; }
 .conv-act {
   border: 0; background: transparent; color: var(--muted); cursor: pointer;
@@ -290,6 +290,19 @@ input:focus, select:focus { border-color: var(--accent); }
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius-sm); padding: 10px; display: grid; gap: 6px;
 }
+.dish-card-media {
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.dish-thumb-wrap {
+  width: 92px; height: 92px; border-radius: 10px;
+  overflow: hidden; background: var(--bg); border: 1px solid var(--border-soft); flex-shrink: 0;
+}
+.dish-thumb {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.dish-card-body { display: grid; gap: 5px; min-width: 0; }
 .rec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
 .rec-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rec-name { font-size: 13px; line-height: 1.25; }
@@ -320,7 +333,7 @@ input:focus, select:focus { border-color: var(--accent); }
 }
 .composer textarea {
   flex: 1; border-radius: 18px; padding: 10px 14px; resize: none;
-  max-height: 120px; overflow-y: auto; font-family: var(--font); font-size: 13px;
+  max-height: 120px; overflow-y: hidden; font-family: var(--font); font-size: 13px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text); line-height: 1.4;
   outline: none;
 }
