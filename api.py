@@ -284,6 +284,36 @@ def reset_chat():
     return core.reset_dialogue(owner.get())
 
 
+class ConversationRename(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+
+
+@app.get("/api/conversations")
+def get_conversations():
+    return {"conversations": core.list_conversations(owner.get())}
+
+
+@app.post("/api/conversations")
+def new_conversation():
+    core.reset_dialogue(owner.get())
+    return core.create_conversation(owner.get())
+
+
+@app.get("/api/conversations/{conversationId}")
+def read_conversation(conversationId: str):
+    return core.get_conversation(owner.get(), conversationId)
+
+
+@app.patch("/api/conversations/{conversationId}")
+def update_conversation(conversationId: str, body: ConversationRename):
+    return core.rename_conversation(owner.get(), conversationId, body.title)
+
+
+@app.delete("/api/conversations/{conversationId}")
+def remove_conversation(conversationId: str):
+    return core.delete_conversation(owner.get(), conversationId)
+
+
 @app.get("/api/restaurants")
 def restaurants(
     cuisine: str | None = None,

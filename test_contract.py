@@ -191,6 +191,73 @@ class Contract(unittest.IsolatedAsyncioTestCase):
                 for phrase in bad_phrases:
                     self.assertNotIn(phrase, text)
 
+    async def test_conversations_persistence_and_isolation(self):
+        profile = {
+            "city": "Bengaluru",
+            "budget": 1000,
+            "allergens": ["peanut"],
+            "diet": "veg",
+        }
+        async with httpx.AsyncClient(base_url=BASE, timeout=30) as http:
+            tok_a = (await http.post("/api/eval/token", json=profile)).json()["token"]
+            tok_b = (await http.post("/api/eval/token", json=profile)).json()["token"]
+            http.headers["Authorization"] = "Bearer " + tok_a
+            self.assertEqual(
+                (await http.get("/api/conversations")).json()["conversations"], []
+            )
+            r = await http.post(
+                "/api/chat",
+                json={"message": "spicy veg under 300 within 30 minutes"},
+            )
+            events = [json.loads(l) for l in r.raise_for_status().text.splitlines()]
+            cid = next(e["conversation"]["id"] for e in events if "conversation" in e)
+            convs = (await http.get("/api/conversations")).json()["conversations"]
+            self.assertEqual(len(convs), 1)
+            self.assertEqual(convs[0]["id"], cid)
+            self.assertIn("spicy", convs[0]["title"].lower())
+
+            detail = (await http.get(f"/api/conversations/{cid}")).json()
+            self.assertEqual(len(detail["messages"]), 2)
+            self.assertEqual(detail["messages"][0]["role"], "user")
+            self.assertEqual(detail["messages"][1]["role"], "assistant")
+            self.assertTrue(detail["messages"][1]["trace"])
+            self.assertTrue(detail["messages"][1]["cards"]["dishes"])
+
+            # Rename
+            renamed = (
+                await http.patch(
+                    f"/api/conversations/{cid}", json={"title": "Spicy lunch"}
+                )
+            ).json()
+            self.assertEqual(renamed["title"], "Spicy lunch")
+
+            # Cross-user isolation
+            http.headers["Authorization"] = "Bearer " + tok_b
+            self.assertEqual(
+                (await http.get("/api/conversations")).json()["conversations"], []
+            )
+            self.assertEqual((await http.get(f"/api/conversations/{cid}")).status_code, 409)
+            self.assertEqual(
+                (
+                    await http.patch(
+                        f"/api/conversations/{cid}", json={"title": "Hacked"}
+                    )
+                ).status_code,
+                409,
+            )
+            self.assertEqual(
+                (await http.delete(f"/api/conversations/{cid}")).status_code, 409
+            )
+
+            # Owner delete
+            http.headers["Authorization"] = "Bearer " + tok_a
+            self.assertEqual(
+                (await http.delete(f"/api/conversations/{cid}")).status_code, 200
+            )
+            self.assertEqual(
+                (await http.get("/api/conversations")).json()["conversations"], []
+            )
+
     async def test_real_transport(self):
         profile = {
             "city": "Bengaluru",

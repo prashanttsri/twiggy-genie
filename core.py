@@ -69,6 +69,10 @@ def initialize():
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, password TEXT, profile TEXT, cart TEXT DEFAULT '{}', preview TEXT, dialogue TEXT DEFAULT '{}');
         CREATE TABLE IF NOT EXISTS tokens(digest TEXT PRIMARY KEY, owner INTEGER, expires REAL);
         CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY, owner INTEGER, snapshot TEXT, created REAL, status TEXT);
+        CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY, owner INTEGER, title TEXT, created REAL, updated REAL);
+        CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT, owner INTEGER, role TEXT, text TEXT, trace TEXT, cards TEXT, created REAL);
+        CREATE INDEX IF NOT EXISTS idx_conv_owner ON conversations(owner, updated DESC);
+        CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id, id ASC);
         """)
 
 
@@ -205,6 +209,149 @@ def reset_dialogue(uid):
     with transaction() as db:
         db.execute("UPDATE users SET dialogue='{}' WHERE id=?", (uid,))
     return {"status": "ok"}
+
+
+def _auto_title(text):
+    clean = " ".join((text or "").strip().split())
+    if not clean:
+        return "New conversation"
+    return clean[:44] + ("…" if len(clean) > 44 else "")
+
+
+def list_conversations(uid, limit=30):
+    with transaction() as db:
+        rows = db.execute(
+            "SELECT id, title, created, updated FROM conversations WHERE owner=? ORDER BY updated DESC LIMIT ?",
+            (uid, limit),
+        ).fetchall()
+    return [
+        {
+            "id": r["id"],
+            "title": r["title"],
+            "created": r["created"],
+            "updated": r["updated"],
+        }
+        for r in rows
+    ]
+
+
+def create_conversation(uid, title="New conversation"):
+    cid = secrets.token_hex(8)
+    now = time.time()
+    with transaction() as db:
+        db.execute(
+            "INSERT INTO conversations(id, owner, title, created, updated) VALUES(?,?,?,?,?)",
+            (cid, uid, title[:80], now, now),
+        )
+    return {"id": cid, "title": title[:80], "created": now, "updated": now}
+
+
+def get_conversation(uid, cid):
+    with transaction() as db:
+        conv = db.execute(
+            "SELECT id, title, created, updated FROM conversations WHERE id=? AND owner=?",
+            (cid, uid),
+        ).fetchone()
+        if not conv:
+            raise Denied("Conversation not found")
+        rows = db.execute(
+            "SELECT id, role, text, trace, cards, created FROM messages WHERE conversation_id=? AND owner=? ORDER BY id ASC",
+            (cid, uid),
+        ).fetchall()
+    return {
+        "id": conv["id"],
+        "title": conv["title"],
+        "created": conv["created"],
+        "updated": conv["updated"],
+        "messages": [
+            {
+                "id": r["id"],
+                "role": r["role"],
+                "text": r["text"],
+                "trace": json.loads(r["trace"]) if r["trace"] else [],
+                "cards": json.loads(r["cards"]) if r["cards"] else None,
+                "created": r["created"],
+            }
+            for r in rows
+        ],
+    }
+
+
+def rename_conversation(uid, cid, title):
+    clean = (title or "").strip()[:80]
+    if not clean:
+        raise Denied("Title cannot be empty")
+    with transaction() as db:
+        cur = db.execute(
+            "UPDATE conversations SET title=?, updated=? WHERE id=? AND owner=?",
+            (clean, time.time(), cid, uid),
+        )
+        if cur.rowcount == 0:
+            raise Denied("Conversation not found")
+    return {"id": cid, "title": clean}
+
+
+def delete_conversation(uid, cid):
+    with transaction() as db:
+        conv = db.execute(
+            "SELECT id FROM conversations WHERE id=? AND owner=?", (cid, uid)
+        ).fetchone()
+        if not conv:
+            raise Denied("Conversation not found")
+        db.execute("DELETE FROM messages WHERE conversation_id=? AND owner=?", (cid, uid))
+        db.execute("DELETE FROM conversations WHERE id=? AND owner=?", (cid, uid))
+    return {"status": "deleted", "id": cid}
+
+
+def append_message(uid, cid, role, text, trace=None, cards=None):
+    now = time.time()
+    with transaction() as db:
+        if cid:
+            conv = db.execute(
+                "SELECT id, title FROM conversations WHERE id=? AND owner=?",
+                (cid, uid),
+            ).fetchone()
+            if not conv:
+                cid = None
+        if not cid:
+            cid = secrets.token_hex(8)
+            title = _auto_title(text) if role == "user" else "New conversation"
+            db.execute(
+                "INSERT INTO conversations(id, owner, title, created, updated) VALUES(?,?,?,?,?)",
+                (cid, uid, title, now, now),
+            )
+        elif role == "user":
+            existing = db.execute(
+                "SELECT title FROM conversations WHERE id=? AND owner=?", (cid, uid)
+            ).fetchone()
+            if existing and existing["title"] == "New conversation":
+                db.execute(
+                    "UPDATE conversations SET title=?, updated=? WHERE id=? AND owner=?",
+                    (_auto_title(text), now, cid, uid),
+                )
+            else:
+                db.execute(
+                    "UPDATE conversations SET updated=? WHERE id=? AND owner=?",
+                    (now, cid, uid),
+                )
+        else:
+            db.execute(
+                "UPDATE conversations SET updated=? WHERE id=? AND owner=?",
+                (now, cid, uid),
+            )
+        db.execute(
+            "INSERT INTO messages(conversation_id, owner, role, text, trace, cards, created) VALUES(?,?,?,?,?,?,?)",
+            (
+                cid,
+                uid,
+                role,
+                text,
+                json.dumps(trace) if trace else None,
+                json.dumps(cards) if cards else None,
+                now,
+            ),
+        )
+    return cid
 
 
 def validate(cart, p):

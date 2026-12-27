@@ -96,6 +96,7 @@ def _parse_qty(raw):
 
 class Turn(BaseModel):
     message: str = Field(min_length=1, max_length=1500)
+    conversationId: str | None = None
 
 
 def extract(text):
@@ -549,6 +550,19 @@ def chat_router(owner):
                             else None
                         )
                     cid = uuid.uuid4().hex[:10]
+                    conv_id = core.append_message(
+                        uid, body.conversationId, "user", body.message
+                    )
+                    await queue.put({"conversation": {"id": conv_id}})
+                    traces = []
+                    captured_cards = None
+
+                    async def emit(payload):
+                        nonlocal captured_cards
+                        if "cards" in payload:
+                            captured_cards = payload["cards"]
+                        await queue.put(payload)
+
                     base = os.getenv(
                         "TWIGGY_INTERNAL_URL",
                         f"http://127.0.0.1:{os.getenv('PORT', '8000')}",
@@ -571,34 +585,30 @@ def chat_router(owner):
                                         if k not in ("confirmationId", "challengeResponse")
                                     }
                                     if result.isError:
-                                        await queue.put(
-                                            {
-                                                "trace": {
-                                                    "id": cid,
-                                                    "tool": name,
-                                                    "args": safe_args,
-                                                    "ms": ms,
-                                                    "status": "error",
-                                                    "count": 0,
-                                                }
-                                            }
-                                        )
+                                        entry = {
+                                            "id": cid,
+                                            "tool": name,
+                                            "args": safe_args,
+                                            "ms": ms,
+                                            "status": "error",
+                                            "count": 0,
+                                        }
+                                        traces.append(entry)
+                                        await queue.put({"trace": entry})
                                         raise core.Denied(
                                             result.content[0].text.split(": ", 1)[-1]
                                         )
                                     data = result.structuredContent
-                                    await queue.put(
-                                        {
-                                            "trace": {
-                                                "id": cid,
-                                                "tool": name,
-                                                "args": safe_args,
-                                                "ms": ms,
-                                                "status": "ok",
-                                                "count": _result_count(name, data),
-                                            }
-                                        }
-                                    )
+                                    entry = {
+                                        "id": cid,
+                                        "tool": name,
+                                        "args": safe_args,
+                                        "ms": ms,
+                                        "status": "ok",
+                                        "count": _result_count(name, data),
+                                    }
+                                    traces.append(entry)
+                                    await queue.put({"trace": entry})
                                     return data
 
                                 try:
@@ -606,7 +616,7 @@ def chat_router(owner):
                                         body.message,
                                         state,
                                         call,
-                                        emit=queue.put,
+                                        emit=emit,
                                         last_restaurant_id=last_rid,
                                         profile=profile,
                                     )
@@ -618,6 +628,14 @@ def chat_router(owner):
                                         "UPDATE users SET dialogue=? WHERE id=?",
                                         (json.dumps(state), uid),
                                     )
+                                core.append_message(
+                                    uid,
+                                    conv_id,
+                                    "assistant",
+                                    reply,
+                                    trace=traces,
+                                    cards=captured_cards,
+                                )
                                 for word in reply.split(" "):
                                     await queue.put({"delta": word + " "})
                                 await queue.put({"cart": cart})

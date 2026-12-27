@@ -1,7 +1,7 @@
 import { api, getToken, node, setToken } from "./api.js";
 import { createActivityPanel, renderDishCard, renderRestaurantCard } from "./components/cards.js";
 import { renderLiveCart, renderOrderTracker, renderSafetyStatus } from "./components/cart.js";
-import { renderSidebarOrders } from "./components/sidebar.js";
+import { renderConversationList, renderSidebarOrders } from "./components/sidebar.js";
 
 const el = id => document.getElementById(id);
 
@@ -13,6 +13,8 @@ let pendingPreview = false;
 let speakReplies = false;
 let trackController = null;
 let trackedOrderId = null;
+let streamController = null;
+let activeConvId = sessionStorage.getItem("twiggy_conv") || null;
 
 const trackerEls = {
   card: el("trackerCard"),
@@ -22,10 +24,50 @@ const trackerEls = {
   cancelBtn: el("cancelOrderBtn"),
 };
 
+function setActiveConv(id) {
+  activeConvId = id || null;
+  if (activeConvId) sessionStorage.setItem("twiggy_conv", activeConvId);
+  else sessionStorage.removeItem("twiggy_conv");
+}
+
 function updateStage(stage) {
   const pill = el("stagePill");
   pill.textContent = stage;
   pill.hidden = false;
+}
+
+function isNearBottom() {
+  const t = el("thread");
+  return t.scrollHeight - t.scrollTop - t.clientHeight < 120;
+}
+
+function scrollIfNearBottom(wasNear) {
+  if (wasNear) {
+    const t = el("thread");
+    t.scrollTop = t.scrollHeight;
+  }
+}
+
+function resizeComposer() {
+  const box = el("message");
+  box.style.height = "auto";
+  box.style.height = Math.min(box.scrollHeight, 120) + "px";
+}
+
+function updateSendDisabled() {
+  el("sendBtn").disabled = busy || !el("message").value.trim();
+}
+
+function renderCardsBlock(host, cards) {
+  if (!cards) return;
+  if (cards.dishes && cards.dishes.length) {
+    const dGrid = node(host, "div", "", "cards-grid" + (cards.dishes.length === 3 ? " three-col" : ""));
+    for (const d of cards.dishes) renderDishCard(dGrid, d, addDishFromCard);
+  }
+  if (cards.restaurants && cards.restaurants.length) {
+    const rGrid = node(host, "div", "", "cards-grid" + (cards.restaurants.length === 3 ? " three-col" : ""));
+    for (const r of cards.restaurants) renderRestaurantCard(rGrid, r, openRestaurantMenu);
+  }
 }
 
 function updateCartUI(cart) {
@@ -39,8 +81,10 @@ function updateCartUI(cart) {
           nextQty <= 0
             ? await api("cart/items", "POST", { dishId: line.dishId, quantity: 1, mode: "remove" })
             : await api("cart/items", "POST", { dishId: line.dishId, quantity: nextQty, mode: "set" });
-        updateCartUI(await res.json());
+        const nextCart = await res.json();
         hidePreview();
+        updateCartUI(nextCart);
+        updateStage(nextCart.items.length ? "CART" : "DISCOVERY");
       } catch (e) {
         appendNotice(e.message, true);
       }
@@ -71,14 +115,52 @@ function hidePreview() {
 
 function appendNotice(text, isError = false) {
   hideWelcome();
+  const near = isNearBottom();
   const box = node(el("thread"), "article", "", "msg-assistant");
   node(box, "p", text, "msg-text" + (isError ? " msg-error" : ""));
-  box.scrollIntoView({ block: "nearest" });
+  scrollIfNearBottom(near);
 }
 
 function hideWelcome() {
   const w = el("welcomeState");
   if (w) w.hidden = true;
+}
+
+function showWelcome() {
+  el("thread").replaceChildren();
+  const w = node(el("thread"), "div", "", "welcome-state");
+  w.id = "welcomeState";
+  node(w, "p", "What are you craving?", "welcome-title");
+  node(
+    w,
+    "p",
+    "I'll find something delicious that fits your diet, allergies, budget, and delivery time — even in Hinglish.",
+    "welcome-sub"
+  );
+}
+
+function updateQuickChips() {
+  const bar = el("quickChips");
+  const isJain = profile && profile.diet === "jain";
+  const prompts = isJain
+    ? [
+        ["Jain under ₹300", "jain food under 300 within 30 minutes"],
+        ["Quick within 25 min", "something within 25 minutes"],
+        ["View cart", "view cart"],
+        ["Track order", "track"],
+      ]
+    : [
+        ["Spicy veg under ₹300", "spicy vegetarian food under 300 within 30 minutes"],
+        ["Surprise me", "order dinner for me"],
+        ["View cart", "view cart"],
+        ["Track order", "track"],
+      ];
+  bar.replaceChildren();
+  for (const [label, prompt] of prompts) {
+    const b = node(bar, "button", label, "chip");
+    b.type = "button";
+    b.onclick = () => send(prompt);
+  }
 }
 
 async function addDishFromCard(dish, btn) {
@@ -88,6 +170,7 @@ async function addDishFromCard(dish, btn) {
   btn.textContent = "Adding...";
   try {
     const res = await api("cart/items", "POST", { dishId: dish.id, quantity: 1, mode: "add" });
+    hidePreview();
     updateCartUI(await res.json());
     updateStage("CART");
     btn.textContent = "Added ✓";
@@ -109,11 +192,11 @@ async function openRestaurantMenu(rest, btn) {
     hideWelcome();
     const box = node(el("thread"), "article", "", "msg-assistant");
     node(box, "p", `Eligible menu from ${rest.name} (${data.dishes.length} safe dishes):`, "msg-text");
-    const grid = node(box, "div", "", "cards-grid");
+    const grid = node(box, "div", "", "cards-grid" + (Math.min(6, data.dishes.length) === 3 ? " three-col" : ""));
     for (const d of data.dishes.slice(0, 6)) {
       renderDishCard(grid, d, addDishFromCard);
     }
-    box.scrollIntoView({ block: "nearest" });
+    el("thread").scrollTop = el("thread").scrollHeight;
   } catch (e) {
     appendNotice(e.message, true);
   } finally {
@@ -150,6 +233,68 @@ function restoreAuthForm() {
     e.preventDefault();
     auth(authMode === "login");
   };
+}
+
+async function loadConversations() {
+  try {
+    const { conversations } = await (await api("conversations")).json();
+    renderConversationList(el("convList"), conversations, activeConvId, {
+      onOpen: id => openConversation(id),
+      onRename: async conv => {
+        const next = window.prompt("Rename conversation", conv.title);
+        if (!next || !next.trim() || next.trim() === conv.title) return;
+        await api(`conversations/${conv.id}`, "PATCH", { title: next.trim() });
+        loadConversations();
+      },
+      onDelete: async id => {
+        await api(`conversations/${id}`, "DELETE");
+        if (activeConvId === id) {
+          setActiveConv(null);
+          showWelcome();
+          hidePreview();
+          updateStage("DISCOVERY");
+        }
+        loadConversations();
+      },
+    });
+  } catch (e) {
+    console.warn("Could not load conversations:", e.message);
+  }
+}
+
+async function openConversation(id) {
+  try {
+    const conv = await (await api(`conversations/${id}`)).json();
+    setActiveConv(conv.id);
+    el("thread").replaceChildren();
+    if (!conv.messages.length) {
+      showWelcome();
+    } else {
+      for (const m of conv.messages) {
+        if (m.role === "user") {
+          node(el("thread"), "article", m.text, "msg-user");
+        } else {
+          const box = node(el("thread"), "article", "", "msg-assistant");
+          if (m.trace && m.trace.length) {
+            const act = createActivityPanel(box);
+            for (const t of m.trace) act.addTrace(t);
+          }
+          node(box, "p", m.text, "msg-text");
+          if (m.cards) {
+            const host = node(box, "div", "", "cards-section");
+            renderCardsBlock(host, m.cards);
+          }
+        }
+      }
+      el("thread").scrollTop = el("thread").scrollHeight;
+    }
+    el("desk").dataset.tab = "chat";
+    syncMobileTabs("chat");
+    loadConversations();
+  } catch {
+    setActiveConv(null);
+    showWelcome();
+  }
 }
 
 async function loadOrders() {
@@ -193,9 +338,13 @@ async function enter() {
   el("entry").hidden = true;
   el("desk").hidden = false;
   el("logout").hidden = false;
-  updateStage("DISCOVERY");
+  updateQuickChips();
+  updateStage(cart.items.length ? "CART" : "DISCOVERY");
   updateCartUI(cart);
+  updateSendDisabled();
   loadOrders();
+  if (activeConvId) await openConversation(activeConvId);
+  else loadConversations();
 }
 
 async function auth(isLogin) {
@@ -217,6 +366,7 @@ async function auth(isLogin) {
     }
     const res = await (await api(isLogin ? "login" : "signup", "POST", body)).json();
     setToken(res.token);
+    setActiveConv(null);
     await enter();
   } catch (e) {
     el("notice").textContent = e.message;
@@ -274,24 +424,42 @@ async function watchOrder(orderId) {
 }
 
 async function send(text) {
-  if (busy || !text.trim()) return;
+  const clean = (text || "").trim();
+  if (busy || !clean) return;
   busy = true;
-  el("sendBtn").disabled = true;
-  el("message").value = "";
-  hideWelcome();
-  node(el("thread"), "article", text, "msg-user").scrollIntoView({ block: "nearest" });
+  streamController = new AbortController();
+  el("sendBtn").hidden = true;
+  el("stopBtn").hidden = false;
+  const input = el("message");
+  const prevDraft = input.value;
+  input.value = "";
+  resizeComposer();
+  updateSendDisabled();
 
+  hideWelcome();
+  node(el("thread"), "article", clean, "msg-user");
   const box = node(el("thread"), "article", "", "msg-assistant");
   const activity = createActivityPanel(box);
   const answer = node(box, "p", "", "msg-text");
   const cardsHost = node(box, "div", "", "cards-section");
+  el("thread").scrollTop = el("thread").scrollHeight;
 
   let sawPreview = false;
   try {
-    const response = await api("chat", "POST", { message: text });
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + getToken(),
+      },
+      body: JSON.stringify({ message: clean, conversationId: activeConvId }),
+      signal: streamController.signal,
+    });
+    if (!response.ok) throw new Error("Request failed (" + response.status + ")");
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
     while (true) {
+      const near = isNearBottom();
       const chunk = await reader.read();
       if (chunk.done) break;
       buf += chunk.value;
@@ -300,18 +468,12 @@ async function send(text) {
       for (const line of lines) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
+        if (event.conversation && event.conversation.id) {
+          setActiveConv(event.conversation.id);
+        }
         if (event.trace) activity.addTrace(event.trace);
         if (event.state) updateStage(event.state);
-        if (event.cards) {
-          if (event.cards.dishes && event.cards.dishes.length) {
-            const dGrid = node(cardsHost, "div", "", "cards-grid");
-            for (const d of event.cards.dishes) renderDishCard(dGrid, d, addDishFromCard);
-          }
-          if (event.cards.restaurants && event.cards.restaurants.length) {
-            const rGrid = node(cardsHost, "div", "", "cards-grid");
-            for (const r of event.cards.restaurants) renderRestaurantCard(rGrid, r, openRestaurantMenu);
-          }
-        }
+        if (event.cards) renderCardsBlock(cardsHost, event.cards);
         if (event.preview) {
           sawPreview = true;
           showPreview(event.preview);
@@ -323,7 +485,7 @@ async function send(text) {
           answer.classList.add("msg-error");
         }
       }
-      box.scrollIntoView({ block: "nearest" });
+      scrollIfNearBottom(near);
     }
     if (!activity.hasSteps()) activity.element.remove();
     if (!cardsHost.children.length) cardsHost.remove();
@@ -335,12 +497,28 @@ async function send(text) {
       watchOrder(match[1]);
       loadOrders();
     }
+    loadConversations();
   } catch (e) {
-    answer.textContent = e.message;
-    answer.classList.add("msg-error");
+    if (e.name === "AbortError") {
+      answer.textContent = (answer.textContent || "") + " [Stopped]";
+    } else {
+      answer.textContent = e.message;
+      answer.classList.add("msg-error");
+      if (prevDraft) {
+        input.value = prevDraft;
+        resizeComposer();
+      }
+      const retry = node(box, "button", "Retry", "btn btn-sm btn-outline");
+      retry.type = "button";
+      retry.onclick = () => send(clean);
+    }
   } finally {
     busy = false;
-    el("sendBtn").disabled = false;
+    streamController = null;
+    el("stopBtn").hidden = true;
+    el("sendBtn").hidden = false;
+    updateSendDisabled();
+    input.focus();
   }
 }
 
@@ -359,11 +537,25 @@ el("auth").onsubmit = e => {
 };
 el("logout").onclick = () => {
   setToken("");
+  setActiveConv(null);
   location.reload();
 };
 el("composer").onsubmit = e => {
   e.preventDefault();
   send(el("message").value);
+};
+el("message").addEventListener("input", () => {
+  resizeComposer();
+  updateSendDisabled();
+});
+el("message").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!busy && el("message").value.trim()) send(el("message").value);
+  }
+});
+el("stopBtn").onclick = () => {
+  if (streamController) streamController.abort();
 };
 el("preview").onclick = () => send("preview");
 el("confirmOrderBtn").onclick = () => send("yes");
@@ -374,22 +566,24 @@ el("cancelPreviewBtn").onclick = () => {
 el("clearCartBtn").onclick = async () => {
   try {
     const res = await api("cart", "DELETE");
-    updateCartUI(await res.json());
     hidePreview();
+    updateCartUI(await res.json());
+    updateStage("DISCOVERY");
   } catch (e) {
     appendNotice(e.message, true);
   }
 };
 el("newChatBtn").onclick = async () => {
   try {
-    await api("chat/reset", "POST");
-    el("thread").replaceChildren();
-    const w = node(el("thread"), "div", "", "welcome-state");
-    w.id = "welcomeState";
-    node(w, "p", "Tell Genie what you're craving", "welcome-title");
-    node(w, "p", "Start a fresh request — your cart and safety profile stay intact.", "welcome-sub");
+    const conv = await (await api("conversations", "POST")).json();
+    setActiveConv(conv.id);
+    showWelcome();
     hidePreview();
-    updateStage("DISCOVERY");
+    updateStage(currentCart.items.length ? "CART" : "DISCOVERY");
+    el("desk").dataset.tab = "chat";
+    syncMobileTabs("chat");
+    loadConversations();
+    el("message").focus();
   } catch (e) {
     appendNotice(e.message, true);
   }
@@ -397,9 +591,6 @@ el("newChatBtn").onclick = async () => {
 el("cancelOrderBtn").onclick = () => {
   if (trackedOrderId) send("cancel " + trackedOrderId);
 };
-for (const chip of document.querySelectorAll(".chip[data-prompt]")) {
-  chip.onclick = () => send(chip.dataset.prompt);
-}
 for (const tabBtn of document.querySelectorAll(".mobile-tab")) {
   tabBtn.onclick = () => {
     const tab = tabBtn.dataset.tab;
@@ -439,7 +630,7 @@ el("editProfile").onclick = async () => {
       data.allergens = data.allergens.split(",").map(x => x.trim()).filter(Boolean);
       try {
         await api("profile", "PUT", data);
-        el("thread").replaceChildren();
+        showWelcome();
         hidePreview();
         restoreAuthForm();
         await enter();
@@ -472,7 +663,10 @@ if (!SpeechRec) {
   recognition.onresult = event => {
     const transcript = event.results[0][0].transcript;
     voiceBtn.classList.remove("active");
-    send(transcript);
+    el("message").value = transcript;
+    resizeComposer();
+    updateSendDisabled();
+    el("message").focus();
   };
   recognition.onerror = () => voiceBtn.classList.remove("active");
   recognition.onend = () => voiceBtn.classList.remove("active");
