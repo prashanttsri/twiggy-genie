@@ -139,17 +139,40 @@ function showWelcome() {
   );
 }
 
+function timeOfDayChip() {
+  const h = new Date().getHours();
+  const isJain = profile && profile.diet === "jain";
+  if (h >= 6 && h < 12) {
+    return isJain
+      ? ["Morning Jain pick", "jain food under 250 within 30 minutes"]
+      : ["Morning: Dosa / Idli", "dosa under 250 within 30 minutes"];
+  }
+  if (h >= 12 && h < 16) {
+    return isJain
+      ? ["Afternoon Jain lunch", "jain food under 350"]
+      : ["Lunch: Biryani / Thali", "biryani under 350"];
+  }
+  if (h >= 16 && h < 21) {
+    return isJain
+      ? ["Evening Jain snack", "jain food under 250"]
+      : ["Evening: Pani Puri / Noodles", "veg hakka noodles under 300"];
+  }
+  return ["Late-night under 30m", "spicy vegetarian food under 300 within 30 minutes"];
+}
+
 function updateQuickChips() {
   const bar = el("quickChips");
   const isJain = profile && profile.diet === "jain";
+  const tod = timeOfDayChip();
   const prompts = isJain
     ? [
+        tod,
         ["Jain under ₹300", "jain food under 300 within 30 minutes"],
-        ["Quick within 25 min", "something within 25 minutes"],
         ["View cart", "view cart"],
         ["Track order", "track"],
       ]
     : [
+        tod,
         ["Spicy veg under ₹300", "spicy vegetarian food under 300 within 30 minutes"],
         ["Surprise me", "order dinner for me"],
         ["View cart", "view cart"],
