@@ -215,7 +215,7 @@ async function openRestaurantMenu(rest, btn) {
     hideWelcome();
     const box = node(el("thread"), "article", "", "msg-assistant");
     node(box, "p", `Eligible menu from ${rest.name} (${data.dishes.length} safe dishes):`, "msg-text");
-    const grid = node(box, "div", "", "cards-grid" + (Math.min(6, data.dishes.length) === 3 ? " three-col" : ""));
+    const grid = node(box, "div", "", "dishes-stack");
     for (const d of data.dishes.slice(0, 6)) {
       renderDishCard(grid, d, addDishFromCard);
     }
