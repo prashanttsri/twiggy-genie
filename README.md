@@ -2,6 +2,15 @@
 
 Order food through a browser conversation or a remote MCP client. Both use the same eight tools and the same server-side commerce rules. The v1 seed includes 120 restaurants, 3,000 dishes, six cities and 40 evaluation cases.
 
+## Live Demo
+
+- **Web App (Genie):** https://twiggy-genie-stvq.onrender.com
+- **Remote MCP Endpoint (Streamable HTTP):** `https://twiggy-genie-stvq.onrender.com/mcp`
+- **Health Check:** https://twiggy-genie-stvq.onrender.com/healthz
+- **API Explorer:** https://twiggy-genie-stvq.onrender.com/docs
+
+> Deployed on Render's Free Docker tier (note: first request after idle may take ~30–60s to wake up, and SQLite resets on container redeploy/restart).
+
 ## Run locally
 
 Use Python 3.14 and a single application worker. From the repository root on Windows PowerShell:
@@ -18,10 +27,10 @@ Try “something spicy under ₹300 within 30 minutes, no peanuts, vegetarian”
 
 ## Connect an MCP client
 
-Request a fresh token in PowerShell. Replace the origin with the deployed HTTPS origin for a remote test.
+Request a fresh token in PowerShell. Replace the origin with your own deployment URL if self-hosting.
 
 ```powershell
-$origin = 'http://127.0.0.1:8000'
+$origin = 'https://twiggy-genie-stvq.onrender.com'
 $profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $session = Invoke-RestMethod -Method Post -Uri "$origin/api/eval/token" -ContentType 'application/json' -Body $profile
 ```
@@ -29,7 +38,7 @@ $session = Invoke-RestMethod -Method Post -Uri "$origin/api/eval/token" -Content
 Or with `curl` on macOS/Linux:
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8000/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+curl -sS -X POST https://twiggy-genie-stvq.onrender.com/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
 In MCP Inspector choose **Streamable HTTP**, URL `<origin>/mcp`, and set the Authorization header to `Bearer <token>` with the value of `$session.token`. Connect, list tools, then call `search_restaurants`, `get_menu`, `add_to_cart` and `view_cart`. Show the result of `preview_order` and obtain a user yes before calling `place_order` with its confirmationId. A challenge requires a second prompt before resubmitting that ID and the challengeResponse. Use the returned orderId for `track_order` or `cancel_order`. Each token request creates an independent account.
