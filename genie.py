@@ -90,8 +90,27 @@ VEG_RE = re.compile(r"\bveg(?:etarian)?\b")
 YES_WORDS = frozenset(("yes", "yep", "yeah", "haan", "ha", "confirm", "ok", "okay"))
 
 
+DISH_CUISINE_HINTS = (
+    (("hakka", "noodle", "manchurian", "fried rice", "schezwan", "kung pao", "momos"), "Chinese"),
+    (("biryani", "pulao"), "Biryani"),
+    (("dosa", "idli", "medu vada", "upma", "sambar"), "South Indian"),
+    (("pani puri", "bhel puri", "vada pav", "dabeli", "pav bhaji", "kathi roll"), "Street Food"),
+    (("prawn", "fish fry", "crab", "seafood"), "Seafood"),
+    (("gulab jamun", "rasmalai", "custard", "brownie", "chikki", "dessert", "sweet", "mithai"), "Desserts"),
+    (("quinoa", "sprouts", "khichdi", "grilled chicken bowl"), "Healthy"),
+    (("dal makhani", "veg thali", "butter chicken", "paneer butter", "jeera rice"), "North Indian"),
+)
+
+
 def _parse_qty(raw):
     return NUM_WORDS[raw] if raw in NUM_WORDS else int(raw)
+
+
+def _infer_cuisine(words):
+    for keywords, cuisine in DISH_CUISINE_HINTS:
+        if any(k in words for k in keywords):
+            return cuisine
+    return None
 
 
 class Turn(BaseModel):
@@ -132,6 +151,7 @@ def extract(text):
         "Desserts"
         if "dessert" in words or "sweet" in words or "mithai" in words
         else next((orig for low, orig in CUISINES if low in words), None)
+        or _infer_cuisine(words)
     )
     return {
         "cap": cap_val,
@@ -481,15 +501,23 @@ async def dialogue(text, state, call, emit=None, last_restaurant_id=None, profil
                     dict(d, reason=_build_reason(d, f, profile))
                     for d in choices_all[:3]
                 ]
+                matched_rids = [d["restaurant_id"] for d in choices_all]
+                seen_rids = []
+                for rid in matched_rids + [
+                    r["id"] for r in ordered_hits if r["id"] != skip_rid
+                ]:
+                    if rid not in seen_rids:
+                        seen_rids.append(rid)
+                hits_by_id = {r["id"]: r for r in ordered_hits}
                 card_rests = [
                     dict(
-                        r,
-                        cuisine=core.restaurants[r["id"]]["cuisine"],
-                        city=core.restaurants[r["id"]]["city"],
-                        is_open=core.restaurants[r["id"]]["is_open"],
+                        hits_by_id[rid],
+                        cuisine=core.restaurants[rid]["cuisine"],
+                        city=core.restaurants[rid]["city"],
+                        is_open=core.restaurants[rid]["is_open"],
                     )
-                    for r in ordered_hits
-                    if r["id"] != skip_rid
+                    for rid in seen_rids
+                    if rid in hits_by_id
                 ][:3]
                 await send_event(
                     {"cards": {"restaurants": card_rests, "dishes": card_dishes}}

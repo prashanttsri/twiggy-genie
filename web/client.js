@@ -61,8 +61,8 @@ function updateSendDisabled() {
 function renderCardsBlock(host, cards) {
   if (!cards) return;
   if (cards.dishes && cards.dishes.length) {
-    const dGrid = node(host, "div", "", "cards-grid" + (cards.dishes.length === 3 ? " three-col" : ""));
-    for (const d of cards.dishes) renderDishCard(dGrid, d, addDishFromCard);
+    const dList = node(host, "div", "", "dishes-stack");
+    for (const d of cards.dishes) renderDishCard(dList, d, addDishFromCard);
   }
   if (cards.restaurants && cards.restaurants.length) {
     const rGrid = node(host, "div", "", "cards-grid" + (cards.restaurants.length === 3 ? " three-col" : ""));

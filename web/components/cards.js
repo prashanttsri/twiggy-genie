@@ -73,7 +73,6 @@ export function renderDishCard(parent, d, onAdd) {
   const dotCls = d.veg_type === "veg" ? "diet-dot veg" : d.veg_type === "egg" ? "diet-dot egg" : "diet-dot nonveg";
   node(titleWrap, "span", "", dotCls);
   node(titleWrap, "strong", d.name, "rec-name");
-  node(top, "span", "₹" + d.price, "rec-price");
 
   node(body, "div", `${d.restaurant} · ${d.eta} min · ★ ${d.rating}`, "rec-sub");
 
@@ -90,8 +89,9 @@ export function renderDishCard(parent, d, onAdd) {
     node(body, "p", d.reason, "rec-reason");
   }
 
-  const actions = node(body, "div", "", "rec-actions");
-  const btn = node(actions, "button", "Add to cart", "btn btn-sm btn-primary");
+  const side = node(card, "div", "", "dish-card-side");
+  node(side, "span", "₹" + d.price, "rec-price");
+  const btn = node(side, "button", "Add to cart", "btn btn-sm btn-primary nowrap");
   btn.type = "button";
   btn.onclick = () => onAdd(d, btn);
   return card;
