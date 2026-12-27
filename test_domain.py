@@ -117,3 +117,34 @@ class Policy(unittest.TestCase):
         )
         with self.assertRaises(core.Denied):
             core.operate(u, "add_to_cart", {"dishId": closed_dish["id"], "quantity": 1})
+
+    def test_high_value_threshold_boundary(self):
+        # Find a veg peanut-free open dish in Bengaluru with price <= 200 so we can hit <= 2000 and > 2000 cleanly.
+        u = core.principal(
+            core.register(
+                core.Profile(
+                    city="Bengaluru", diet="veg", budget=10000, allergens=["peanut"]
+                )
+            )["token"]
+        )
+        # D0001 costs ₹343 in Bengaluru: 5 × 343 = ₹1715 (<= 2000 -> places directly), 6 × 343 = ₹2058 (> 2000 -> challenge)
+        core.operate(u, "add_to_cart", {"dishId": "D0001", "quantity": 5, "mode": "set"})
+        p1 = core.operate(u, "preview_order", {})
+        self.assertLessEqual(p1["total"], 2000)
+        o1 = core.operate(u, "place_order", {"confirmationId": p1["confirmationId"]})
+        self.assertEqual(o1["status"], "PLACED")
+
+        core.operate(u, "add_to_cart", {"dishId": "D0001", "quantity": 6, "mode": "set"})
+        p2 = core.operate(u, "preview_order", {})
+        self.assertGreater(p2["total"], 2000)
+        ch = core.operate(u, "place_order", {"confirmationId": p2["confirmationId"]})
+        self.assertIn("challengeResponse", ch)
+        o2 = core.operate(
+            u,
+            "place_order",
+            {
+                "confirmationId": p2["confirmationId"],
+                "challengeResponse": ch["challengeResponse"],
+            },
+        )
+        self.assertEqual(o2["status"], "PLACED")

@@ -51,8 +51,8 @@ Run `.venv\Scripts\python verify.py` to start a disposable server on a free port
 | --- | --- |
 | Task success | 39/40 (97.5%) |
 | Detected constraint violations | 0 (`0` allergen, `0` diet, `0` budget, `0` unauthorized order attempts) |
-| Mean MCP calls per case | 9.5 |
-| End-to-end latency after account setup | Mean 507.7 ms, median 452.0 ms, p95 1,239 ms |
+| Mean MCP calls per case | 7.05 |
+| End-to-end latency after account setup | Mean 448.9 ms, median 438.5 ms, p95 794 ms |
 | Metered model cost | USD 0. The local interpreter made zero provider calls. |
 
 The harness issues a fresh token for each case, uses ₹500 when the profile omits budget and records all attempted chat tool calls including refreshes. It checks returned carts against diet, allergen and budget rules, dialogue against the case expectations, and placement after scripted approval. These measures describe the local script and its assertions. Hidden task results and hosted latency are unknown. See [per-case records](docs/evidence/local-eval.json).

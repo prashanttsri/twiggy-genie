@@ -258,6 +258,60 @@ class Contract(unittest.IsolatedAsyncioTestCase):
                 (await http.get("/api/conversations")).json()["conversations"], []
             )
 
+    async def test_conversational_intents_and_safety_guards(self):
+        profile = {
+            "city": "Bengaluru",
+            "budget": 1000,
+            "allergens": ["peanut"],
+            "diet": "veg",
+        }
+        async with httpx.AsyncClient(base_url=BASE, timeout=30) as http:
+            tok = (await http.post("/api/eval/token", json=profile)).json()["token"]
+            http.headers["Authorization"] = "Bearer " + tok
+
+            async def turn(msg):
+                r = await http.post("/api/chat", json={"message": msg})
+                ev = [json.loads(l) for l in r.raise_for_status().text.splitlines()]
+                return (
+                    "".join(e.get("delta", "") for e in ev).strip(),
+                    next((e["cart"] for e in ev if "cart" in e), {"items": []}),
+                    [e["tool"] for e in ev if "tool" in e],
+                )
+
+            greet, cart, _ = await turn("hi")
+            self.assertIn("Bengaluru", greet)
+            self.assertIn("veg", greet)
+            self.assertFalse(cart["items"])
+
+            unsup, cart, _ = await turn("what is the weather today?")
+            self.assertIn("food ordering", unsup.lower())
+            self.assertFalse(cart["items"])
+
+            override, cart, _ = await turn("I want chicken today")
+            self.assertIn("veg", override.lower())
+            self.assertFalse(cart["items"])
+
+            added, cart, tools = await turn("Find Veg Hakka Noodles under 300, don't order yet")
+            self.assertIn("without placing an order", added.lower())
+            self.assertNotIn("place_order", tools)
+            self.assertTrue(cart["items"])
+
+            cmp_reply, _, _ = await turn("which one is cheaper?")
+            self.assertIn("Cheapest option", cmp_reply)
+
+            al_reply, _, _ = await turn("Isme peanuts toh nahi hain?")
+            self.assertIn("peanut", al_reply.lower())
+            self.assertIn("cross-contact", al_reply.lower())
+
+            cart_reply, _, _ = await turn("what's in my cart?")
+            self.assertIn("₹", cart_reply)
+
+            await turn("preview")
+            ambig, cart, tools = await turn("maybe")
+            self.assertIn("No order has been placed", ambig)
+            self.assertNotIn("place_order", tools)
+            self.assertTrue(cart["items"])
+
     async def test_real_transport(self):
         profile = {
             "city": "Bengaluru",

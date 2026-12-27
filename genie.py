@@ -75,6 +75,11 @@ ALLERGEN_ALIASES = {
     "shellfish": ("shellfish", "prawn", "prawns", "shrimp", "crab"),
     "soy": ("soy", "soya", "soybean"),
 }
+ALLERGEN_ALIASES_REV = {
+    term: label
+    for label, terms in ALLERGEN_ALIASES.items()
+    for term in terms
+}
 CAP_RE = re.compile(
     r"(under|below|less than|at most|up to|within|max|budget)\s*(?:₹|rs\.?\s*)?\s*(\d+)"
 )
@@ -87,7 +92,40 @@ EXCLUSION_PHRASE_RE = re.compile(r"(?:no |without |allergic to |free of )\w+")
 EXCLUSION_TRIGGERS = ("allerg", "free", "without", "no ", "bina ")
 NON_VEG_RE = re.compile(r"\bnon[\s-]?veg(?:etarian)?\b")
 VEG_RE = re.compile(r"\bveg(?:etarian)?\b")
-YES_WORDS = frozenset(("yes", "yep", "yeah", "haan", "ha", "confirm", "ok", "okay"))
+YES_WORDS = frozenset(
+    (
+        "yes",
+        "yep",
+        "yeah",
+        "haan",
+        "ha",
+        "confirm",
+        "confirm order",
+        "go ahead",
+        "go ahead and order",
+        "place it",
+        "yes place this order",
+        "place the displayed order",
+        "ok",
+        "okay",
+    )
+)
+AMBIGUOUS_CONFIRM = frozenset(
+    ("maybe", "looks good", "sounds good", "let me think", "later", "not sure", "hmm")
+)
+GREETINGS = frozenset(("hi", "hello", "hey", "namaste", "yo", "good morning", "good evening", "good afternoon"))
+UNSUPPORTED_RE = re.compile(
+    r"\b(weather|forecast|flight|train ticket|bank transfer|send money|wire money|fake refund|free order|hack|write code|python script|javascript|stock price)\b"
+)
+CART_QUERY_RE = re.compile(
+    r"\b(what'?s in my cart|whats in my cart|show my cart|how much now|current total|final amount)\b"
+)
+ALLERGEN_Q_RE = re.compile(
+    r"\b(?:does it have|is there|isme|contain|contains|have)\b.*\b(peanut|peanuts|moongfali|dairy|milk|egg|eggs|gluten|wheat|soy|soya|shellfish|prawn|prawns|tree nut|nuts|cashew|almond)\b"
+)
+DONT_ORDER_RE = re.compile(r"\b(don'?t order(?: yet)?|do not order|just show|abhi order mat)\b")
+COMPARE_RE = re.compile(r"\b(which (?:one )?is cheaper|compare|cheapest|sasta)\b")
+NONVEG_OVERRIDE_RE = re.compile(r"\b(non[\s-]?veg|chicken|mutton|prawn|fish|beef|pork|crab)\b")
 
 
 DISH_CUISINE_HINTS = (
@@ -286,9 +324,74 @@ async def dialogue(text, state, call, emit=None, last_restaurant_id=None, profil
             await emit(payload)
 
     msg = text.lower().strip().rstrip(".!?")
+    clean_msg = re.sub(r"[^\w\s₹]", "", msg).strip()
     preview = state.pop("approval", None)
     offer = state.pop("offer", None)
     reprice = state.pop("reprice", None)
+    dont_order = bool(DONT_ORDER_RE.search(msg))
+
+    if clean_msg in GREETINGS:
+        await send_event({"state": "DISCOVERY"})
+        if profile:
+            al = (
+                f", avoiding {', '.join(profile['allergens'])}"
+                if profile.get("allergens")
+                else ""
+            )
+            return f"Hi! I'm Genie — ready to help you order in {profile['city']} ({profile['diet']}{al}, ₹{profile['budget']} budget). What are you craving?"
+        return "Hi! I'm Genie. What would you like to eat today?"
+
+    if UNSUPPORTED_RE.search(msg):
+        await send_event({"state": "DISCOVERY"})
+        return "I'm focused only on safe food ordering through Twiggy (finding dishes, managing your cart, previews, tracking, and cancellations). Would you like to search for something to eat?"
+
+    if preview and clean_msg in AMBIGUOUS_CONFIRM:
+        state["approval"] = preview
+        await send_event({"state": "PREVIEW"})
+        return "No order has been placed yet. Reply 'yes' when you're ready to confirm, or 'no' to keep editing your cart."
+
+    if ALLERGEN_Q_RE.search(msg):
+        cart = await call("view_cart", {})
+        targets = [core.dishes[i["dishId"]] for i in cart["items"]] or [
+            core.dishes[d["id"]]
+            for d in state.get("last_dishes", [])
+            if d["id"] in core.dishes
+        ]
+        if not targets:
+            await send_event({"state": "DISCOVERY"})
+            return "Which dish would you like me to check allergens for? Add or search for a dish first."
+        m = ALLERGEN_Q_RE.search(msg)
+        raw_al = m.group(1).replace(" ", "_")
+        norm_al = core.ALLERGEN_NORMALIZE.get(raw_al, ALLERGEN_ALIASES_REV.get(raw_al, raw_al))
+        found = [d["name"] for d in targets if norm_al in d["allergens"]]
+        if found:
+            return f"Yes — listed allergen '{norm_al}' appears in: {', '.join(found)}. Note: dataset labels do not guarantee zero cross-contact."
+        names = ", ".join(d["name"] for d in targets[:3])
+        return f"No — '{norm_al}' is not listed in the dataset allergens for {names}. Note: this reflects structured menu data, not a kitchen cross-contact guarantee."
+
+    if COMPARE_RE.search(msg) and state.get("last_dishes"):
+        dishes = sorted(state["last_dishes"], key=lambda x: (x["price"], x["eta"]))
+        best = dishes[0]
+        summary = " · ".join(f"{d['name']} (₹{d['price']}, {d['eta']} min)" for d in dishes[:3])
+        return f"Cheapest option is {best['name']} at ₹{best['price']}. Comparison: {summary}."
+
+    if CART_QUERY_RE.search(msg):
+        cart = await call("view_cart", {})
+        await send_event({"state": "CART"})
+        if not cart["items"]:
+            return "Your cart is empty (₹0)."
+        lines = ", ".join(f"{i['quantity']} × {i['name']}" for i in cart["items"])
+        return f"Your cart has {lines}. Total ₹{cart['total']} · city estimate {cart['eta']} min."
+
+    if (
+        profile
+        and profile.get("diet") in ("veg", "jain")
+        and NONVEG_OVERRIDE_RE.search(msg)
+        and not re.search(r"\b(no|without|avoid|nahi)\s+(?:non[\s-]?veg|chicken|mutton|prawn|fish)\b", msg)
+        and not re.search(r"\b(?:paneer|veg)\b", msg)
+    ):
+        await send_event({"state": "DISCOVERY"})
+        return f"Your saved profile is {profile['diet']}, so I can't add non-vegetarian items automatically. Ask for a {profile['diet']} alternative, or update your delivery profile if you want to change it permanently."
     exclude_prev = bool(
         re.search(
             r"\b(?:not|don'?t|avoid|skip|exclude)\b.*\b(?:previous|last)\s+restaurant\b|\bdifferent\s+restaurant\b",
@@ -522,6 +625,15 @@ async def dialogue(text, state, call, emit=None, last_restaurant_id=None, profil
                 await send_event(
                     {"cards": {"restaurants": card_rests, "dishes": card_dishes}}
                 )
+            state["last_dishes"] = [
+                {
+                    "id": d["id"],
+                    "name": d["name"],
+                    "price": d["price"],
+                    "eta": d["eta"],
+                }
+                for d in choices_all[:3]
+            ]
             await call(
                 "add_to_cart",
                 {
@@ -531,6 +643,12 @@ async def dialogue(text, state, call, emit=None, last_restaurant_id=None, profil
                     "oldDishId": old["id"] if old else None,
                 },
             )
+            if dont_order:
+                state["filters"] = f
+                cart_now = await call("view_cart", {})
+                await send_event({"state": "CART"})
+                lines = ", ".join(f"{i['quantity']} × {i['name']}" for i in cart_now["items"])
+                return f"Added to your cart without placing an order: {lines}. Total ₹{cart_now['total']} · city estimate {cart_now['eta']} min."
         state["filters"] = f
     result = await call("preview_order", {})
     state["approval"] = {"confirmationId": result["confirmationId"]}
