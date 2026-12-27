@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Twiggy Genie · Food ordering</title>
+  <title>Twiggy Genie · AI Food Ordering over MCP</title>
   <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
@@ -14,6 +14,7 @@
       <span class="brand-tag">GENIE</span>
     </a>
     <div class="topbar-actions">
+      <span id="stagePill" class="stage-pill" hidden>DISCOVERY</span>
       <span id="locationPill" class="location-pill" hidden></span>
       <button id="logout" class="btn btn-ghost" hidden>Sign out</button>
     </div>
@@ -22,32 +23,32 @@
   <main>
     <section id="entry" class="auth-shell">
       <div class="auth-hero">
-        <span class="eyebrow">AI FOOD ORDERING</span>
-        <h1>Order smart.<br>Eat safe.</h1>
+        <span class="eyebrow">AI FOOD ORDERING · MCP</span>
+        <h1>Order smart.<br>Eat <span class="accent">safe.</span></h1>
         <p class="hero-copy">
-          Swiggy-fast discovery meets strict diet, allergen, and budget guardrails.
-          Chat naturally, inspect your live cart, and confirm before every order.
+          Chat naturally or connect any MCP assistant. Every dish is checked against your diet,
+          allergens, budget, and delivery time before you confirm.
         </p>
         <ul class="hero-list">
           <li>
-            <span class="dot accent-bg"></span>
+            <span class="dot orange-bg"></span>
             <div>
-              <strong>6 cities · 120 restaurants</strong>
-              <span>Filtered in real time for veg, jain, eggetarian &amp; nonveg</span>
+              <strong>6 cities · 120 restaurants · 3,000 dishes</strong>
+              <span>Live filters across veg, Jain, eggetarian &amp; non-veg</span>
             </div>
           </li>
           <li>
             <span class="dot green-bg"></span>
             <div>
-              <strong>Allergen &amp; budget safe</strong>
-              <span>Zero unsafe dishes enforced directly on the server</span>
+              <strong>Server-enforced safety</strong>
+              <span>Allergens, budget &amp; prompt injections blocked in code</span>
             </div>
           </li>
           <li>
             <span class="dot white-bg"></span>
             <div>
-              <strong>Explicit consent</strong>
-              <span>Preview first, confirm with &ldquo;yes&rdquo;, double-check above ₹2,000</span>
+              <strong>Explicit confirmation</strong>
+              <span>Preview first, say &ldquo;yes&rdquo;, double-check above ₹2,000</span>
             </div>
           </li>
         </ul>
@@ -61,21 +62,21 @@
 
         <div class="card-head">
           <h2 id="entryTitle">Create your account</h2>
-          <p id="entrySubtitle">Set your delivery city and food preferences to start ordering.</p>
+          <p id="entrySubtitle">Set your city and food preferences to start ordering.</p>
         </div>
 
         <form id="auth" novalidate>
-          <div class="field-group">
+          <div class="field-group two-col">
             <label for="authEmail">Email
               <input id="authEmail" name="email" type="email" placeholder="you@example.com" required autocomplete="username">
             </label>
             <label for="authPassword">Password
-              <input id="authPassword" name="password" type="password" placeholder="At least 8 characters" minlength="8" required autocomplete="current-password">
+              <input id="authPassword" name="password" type="password" placeholder="Min. 8 chars" minlength="8" required autocomplete="current-password">
             </label>
           </div>
 
           <fieldset id="prefs">
-            <legend class="fieldset-label">Delivery &amp; food preferences</legend>
+            <legend class="fieldset-label">Delivery &amp; dietary profile</legend>
             <div class="prefs-grid">
               <label for="authCity">City
                 <select id="authCity" name="city">
@@ -89,10 +90,10 @@
               </label>
               <label for="authDiet">Diet
                 <select id="authDiet" name="diet">
-                  <option>veg</option>
-                  <option>jain</option>
-                  <option>eggetarian</option>
-                  <option>nonveg</option>
+                  <option value="veg">Vegetarian</option>
+                  <option value="jain">Jain</option>
+                  <option value="eggetarian">Eggetarian</option>
+                  <option value="nonveg">Non-Vegetarian</option>
                 </select>
               </label>
               <label for="authAddress" class="span-2">Delivery address
@@ -108,8 +109,7 @@
           </fieldset>
 
           <div class="form-actions">
-            <button type="submit" id="primarySubmit" class="btn btn-primary">Create account</button>
-            <button type="button" id="login" class="btn btn-secondary">Sign in</button>
+            <button type="submit" id="primarySubmit" class="btn btn-primary btn-block">Create account</button>
             <button type="button" id="cancelProfile" class="btn btn-ghost" hidden>Cancel</button>
           </div>
 
@@ -118,45 +118,94 @@
       </div>
     </section>
 
-    <div id="desk" class="desk" hidden>
+    <div id="desk" class="app-shell" data-tab="chat" hidden>
+      <!-- LEFT PANEL: Sidebar -->
+      <aside class="sidebar">
+        <button type="button" id="newChatBtn" class="btn btn-primary btn-block">
+          + New conversation
+        </button>
+
+        <div class="sidebar-section">
+          <span class="eyebrow">PREVIOUS ORDERS</span>
+          <div id="sidebarOrders" class="sidebar-orders">
+            <p class="sidebar-empty">No past orders yet.</p>
+          </div>
+        </div>
+
+        <div class="sidebar-section sidebar-footer">
+          <span class="eyebrow">SAFETY PROFILE</span>
+          <p id="summary" class="profile-summary"></p>
+          <button type="button" class="btn btn-outline btn-block" id="editProfile">Edit preferences</button>
+        </div>
+      </aside>
+
+      <!-- CENTER PANEL: Genie Chat & Interactive Cards -->
       <section class="chat-panel">
         <div class="desk-head">
           <div>
-            <span class="eyebrow">GENIE / ORDERING</span>
+            <span class="eyebrow">GENIE / ASSISTANT</span>
             <h1>What sounds good?</h1>
-            <p id="summary" class="profile-summary"></p>
           </div>
-          <button type="button" class="btn btn-outline" id="editProfile">Edit delivery profile</button>
+          <span class="mcp-chip" title="Connected to /mcp over Streamable HTTP">MCP Live</span>
         </div>
 
-        <div class="quick-chips" aria-label="Quick prompts">
+        <div id="quickChips" class="quick-chips" aria-label="Quick prompts">
           <button type="button" class="chip" data-prompt="spicy vegetarian food under 300 within 30 minutes">Spicy veg under ₹300</button>
-          <button type="button" class="chip" data-prompt="something nice">Surprise me</button>
+          <button type="button" class="chip" data-prompt="order dinner for me">Surprise me</button>
           <button type="button" class="chip" data-prompt="view cart">View cart</button>
           <button type="button" class="chip" data-prompt="track">Track order</button>
         </div>
 
-        <div id="thread" class="thread" aria-live="polite"></div>
+        <div id="thread" class="thread" aria-live="polite">
+          <div id="welcomeState" class="welcome-state">
+            <p class="welcome-title">Tell Genie what you're craving</p>
+            <p class="welcome-sub">Include spice, budget, ETA, or exclusions — even Hinglish like <em>"teekha veg 250 ke andar"</em>.</p>
+          </div>
+        </div>
 
         <form id="composer" class="composer">
-          <button type="button" id="voiceBtn" class="btn btn-icon" aria-label="Voice input" title="Speak your order">Mic</button>
+          <button type="button" id="voiceBtn" class="btn btn-icon" aria-label="Voice input" title="Speak your order">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          </button>
           <input id="message" aria-label="Message Genie" placeholder="Ask for a dish, edit quantity, or say preview..." required>
-          <button type="button" id="speakToggle" class="btn btn-icon" aria-pressed="false" aria-label="Toggle voice replies" title="Read replies aloud">Audio</button>
-          <button type="submit" class="btn btn-accent">Send</button>
+          <button type="button" id="speakToggle" class="btn btn-icon" aria-pressed="false" aria-label="Toggle voice replies" title="Read replies aloud">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button type="submit" id="sendBtn" class="btn btn-primary send-btn" aria-label="Send message">
+            <span>Send</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
         </form>
       </section>
 
+      <!-- RIGHT PANEL: Live Cart, Confirmation & Order Tracking -->
       <aside class="cart-panel">
         <div class="cart-head">
-          <span class="eyebrow">YOUR ORDER</span>
-          <h2>Live cart</h2>
+          <div>
+            <span class="eyebrow">YOUR ORDER</span>
+            <h2>Live cart</h2>
+          </div>
+          <button type="button" id="clearCartBtn" class="btn btn-ghost btn-sm" hidden>Clear</button>
         </div>
 
+        <div id="safetyStatus" class="safety-row"></div>
         <div id="cart" class="cart-body"></div>
+
+        <div id="previewBox" class="preview-box" hidden>
+          <div class="preview-head">
+            <span class="eyebrow">CONFIRMATION REQUIRED</span>
+            <strong id="previewTitle">Ready to place?</strong>
+          </div>
+          <p id="previewCopy" class="preview-copy"></p>
+          <div class="preview-actions">
+            <button type="button" id="confirmOrderBtn" class="btn btn-primary btn-block">Confirm &amp; place order</button>
+            <button type="button" id="cancelPreviewBtn" class="btn btn-outline btn-block">Not now</button>
+          </div>
+        </div>
 
         <div class="cart-actions">
           <button type="button" class="btn btn-primary btn-block" id="preview">Preview order</button>
-          <p class="safety-note">No order is placed until you review the preview and reply &ldquo;yes&rdquo;. Orders above ₹2,000 ask a second time.</p>
+          <p class="safety-note">No order is placed until you review the preview and confirm. Orders above ₹2,000 ask a second time.</p>
         </div>
 
         <div id="trackerCard" class="tracker-card" hidden>
@@ -175,9 +224,16 @@
           <button type="button" id="cancelOrderBtn" class="btn btn-outline btn-block" hidden>Cancel order</button>
         </div>
       </aside>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="mobile-nav" aria-label="Mobile navigation">
+        <button type="button" data-tab="chat" class="mobile-tab active">Chat</button>
+        <button type="button" data-tab="cart" class="mobile-tab">Cart</button>
+        <button type="button" data-tab="orders" class="mobile-tab">Orders</button>
+      </nav>
     </div>
   </main>
 
-  <script src="/assets/client.js"></script>
+  <script type="module" src="/assets/client.js"></script>
 </body>
 </html>

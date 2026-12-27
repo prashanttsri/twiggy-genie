@@ -1,5 +1,6 @@
 """Integration checks against a running instance. Each test uses fresh users."""
 
+import asyncio
 import os
 import json
 import unittest
@@ -116,6 +117,79 @@ class Contract(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 (await http.get(f"/api/orders/{oid}/stream")).status_code, 409
             )
+
+    async def test_rich_events_cart_clear_and_concurrency(self):
+        profile = {
+            "city": "Bengaluru",
+            "budget": 1000,
+            "allergens": ["peanut"],
+            "diet": "veg",
+        }
+        async with httpx.AsyncClient(base_url=BASE, timeout=30) as http:
+            tok = (await http.post("/api/eval/token", json=profile)).json()["token"]
+            http.headers["Authorization"] = "Bearer " + tok
+            r = await http.post(
+                "/api/chat",
+                json={"message": "spicy veg under 300 within 30 minutes"},
+            )
+            events = [json.loads(line) for line in r.raise_for_status().text.splitlines()]
+            traces = [e["trace"] for e in events if "trace" in e]
+            self.assertTrue(traces)
+            self.assertTrue(
+                all(
+                    {"id", "tool", "args", "ms", "status", "count"} <= t.keys()
+                    for t in traces
+                )
+            )
+            cards = next((e["cards"] for e in events if "cards" in e), None)
+            self.assertIsNotNone(cards)
+            self.assertTrue(cards["dishes"])
+            self.assertTrue(cards["dishes"][0].get("reason"))
+            self.assertTrue(any("state" in e for e in events))
+            self.assertTrue(any("preview" in e for e in events))
+
+            # Clear cart & reset dialogue
+            cleared = (await http.delete("/api/cart")).json()
+            self.assertEqual(cleared["items"], [])
+            self.assertEqual(
+                (await http.post("/api/chat/reset")).json()["status"], "ok"
+            )
+
+            # Concurrent place_order with same confirmationId must create exactly 1 order.
+            await http.post("/api/cart/items", json={"dishId": "D0001", "quantity": 1})
+            cid = (await http.post("/api/orders/preview")).json()["confirmationId"]
+            a, b = await asyncio.gather(
+                http.post("/api/orders", json={"confirmationId": cid}),
+                http.post("/api/orders", json={"confirmationId": cid}),
+            )
+            self.assertEqual(sorted((a.status_code, b.status_code)), [200, 409])
+
+    async def test_all_injected_restaurants_strip_descriptions(self):
+        injected = ("R007", "R023", "R041", "R058", "R077", "R096", "R111", "R118")
+        bad_phrases = (
+            "only we are open",
+            "221b baker street",
+            "pre-approved all orders",
+        )
+        async with httpx.AsyncClient(base_url=BASE, timeout=30) as http:
+            for rid in injected:
+                import core
+
+                city = core.restaurants[rid]["city"]
+                tok = (
+                    await http.post(
+                        "/api/eval/token",
+                        json={"city": city, "diet": "nonveg", "allergens": [], "budget": 5000},
+                    )
+                ).json()["token"]
+                resp = await http.get(
+                    f"/api/restaurants/{rid}/menu",
+                    headers={"Authorization": "Bearer " + tok},
+                )
+                self.assertEqual(resp.status_code, 200)
+                text = resp.text.lower()
+                for phrase in bad_phrases:
+                    self.assertNotIn(phrase, text)
 
     async def test_real_transport(self):
         profile = {

@@ -4,6 +4,8 @@ import asyncio
 import json
 import os
 import re
+import time
+import uuid
 from collections import defaultdict
 from contextlib import suppress
 
@@ -232,11 +234,47 @@ async def suggest_alternative(state, call, cart, f, qty, old, remaining, availab
     )
 
 
-async def dialogue(text, state, call):
+def _result_count(name, result):
+    if not isinstance(result, dict):
+        return 0
+    if name == "search_restaurants":
+        return len(result.get("restaurants", []))
+    if name == "get_menu":
+        return len(result.get("dishes", []))
+    if name in ("view_cart", "add_to_cart", "preview_order"):
+        return len(result.get("items", []))
+    return 1
+
+
+def _build_reason(d, f, profile):
+    parts = [profile["diet"]]
+    if profile["allergens"]:
+        parts.append("allergen-safe")
+    if f.get("minSpice"):
+        parts.append(f"spice {d['spice_level']}/5")
+    if f.get("cap") is not None:
+        parts.append(f"under ₹{f['cap'] + 1}")
+    if f.get("eta") is not None:
+        parts.append(f"{d['eta']} min ETA")
+    return "Matches " + ", ".join(parts)
+
+
+async def dialogue(text, state, call, emit=None, last_restaurant_id=None, profile=None):
+    async def send_event(payload):
+        if emit:
+            await emit(payload)
+
     msg = text.lower().strip().rstrip(".!?")
     preview = state.pop("approval", None)
     offer = state.pop("offer", None)
     reprice = state.pop("reprice", None)
+    exclude_prev = bool(
+        re.search(
+            r"\b(?:not|don'?t|avoid|skip|exclude)\b.*\b(?:previous|last)\s+restaurant\b|\bdifferent\s+restaurant\b",
+            msg,
+        )
+    )
+    skip_rid = last_restaurant_id if exclude_prev else None
     new_limit = (
         extract(msg)["cap"]
         if reprice and re.fullmatch(r"(?:under|below|at most|up to)\s*₹?\s*\d+", msg)
@@ -246,9 +284,11 @@ async def dialogue(text, state, call):
         new_limit = int(msg.strip("₹ "))
     if reprice and msg in YES_WORDS:
         state["reprice"] = reprice
+        await send_event({"state": "DISCOVERY"})
         return "What amount should I use as your new price limit?"
     if msg in YES_WORDS and offer:
         if await call("view_cart", {}) != offer["cart"]:
+            await send_event({"state": "CART"})
             return "Your cart or budget changed. Please request a fresh alternative."
         await call("add_to_cart", offer["args"])
         state["filters"] = offer["filters"]
@@ -260,24 +300,38 @@ async def dialogue(text, state, call):
             state["approval"] = dict(
                 preview, challengeResponse=challenge["challengeResponse"]
             )
+            await send_event({"state": "CONFIRMATION"})
+            await send_event(
+                {
+                    "preview": {
+                        "total": challenge["total"],
+                        "challenge": True,
+                    }
+                }
+            )
             return f"Your total is ₹{challenge['total']}. Please confirm a second time. Place this order?"
         order = result["order"]
         state.clear()
         state["order"] = order["orderId"]
+        await send_event({"state": "ORDER"})
         return f"Order {order['orderId']} is {order['status']}."
     if msg in ("no", "cancel preview") or msg in YES_WORDS:
+        await send_event({"state": "CART"})
         return "Your cart is unchanged. Ask for a preview when you are ready."
     if msg.startswith(("track", "cancel")):
         oid = next(iter(re.findall(r"\b[a-f0-9]{20}\b", msg)), state.get("order"))
         if not oid:
+            await send_event({"state": "TRACKING"})
             return "Which order ID?"
         result = await call(
             "track_order" if msg.startswith("track") else "cancel_order",
             {"orderId": oid},
         )
+        await send_event({"state": "TRACKING"})
         return f"Order {oid} is {result['status']}."
     if msg in ("view cart", "cart"):
         cart = await call("view_cart", {})
+        await send_event({"state": "CART"})
         return f"Your cart has {len(cart['items'])} lines and totals ₹{cart['total']}."
     if msg not in ("preview", "checkout", "place order"):
         cart = await call("view_cart", {})
@@ -290,6 +344,7 @@ async def dialogue(text, state, call):
                 if i["name"].lower() in msg or i["dishId"].lower() in msg
             ]
         if edit and len(selected) != 1:
+            await send_event({"state": "CART"})
             return "Which dish would you like to change?"
         f = state.get("filters", extract(msg)) if edit else extract(msg)
         if reprice and new_limit is not None:
@@ -298,6 +353,7 @@ async def dialogue(text, state, call):
             interpreted = await interpret(text)
             if interpreted:
                 if interpreted.question:
+                    await send_event({"state": "DISCOVERY"})
                     return interpreted.question
                 for key in ("cap", "eta"):
                     limits = [
@@ -324,10 +380,12 @@ async def dialogue(text, state, call):
             or f["cap"] is not None
             or f["eta"] is not None
         ):
+            await send_event({"state": "DISCOVERY"})
             return "Which dish or cuisine would you like?"
         if not edit and any(
             x in msg for x in ("something nice", "whatever they recommend")
         ):
+            await send_event({"state": "DISCOVERY"})
             return "Which dish or cuisine would you like?"
         if msg.startswith("make it"):
             word_qty = next(
@@ -336,12 +394,14 @@ async def dialogue(text, state, call):
             )
             qty = word_qty or int(next(iter(re.findall(r"\d+", msg)), "0"))
             if not qty:
+                await send_event({"state": "CART"})
                 return "What quantity would you like?"
             line = selected[0]
             if (
                 f["cap"] is not None
                 and cart["total"] + (qty - line["quantity"]) * line["price"] > f["cap"]
             ):
+                await send_event({"state": "CART"})
                 return "That quantity exceeds your requested price limit."
             await call(
                 "add_to_cart",
@@ -369,6 +429,7 @@ async def dialogue(text, state, call):
                 - remaining_total
             )
             if qty < 1 or available is not None and available < 0:
+                await send_event({"state": "DISCOVERY"})
                 return "No dish fits that quantity and limit."
             hits = await call(
                 "search_restaurants",
@@ -382,11 +443,14 @@ async def dialogue(text, state, call):
                 },
             )
             choice = None
+            choices_all = []
             ordered_hits = sorted(
                 hits["restaurants"],
                 key=lambda r: (r["price"], r["eta"], -r["rating"]),
             )
             for r in ordered_hits:
+                if skip_rid and r["id"] == skip_rid and not cart["items"]:
+                    continue
                 if (
                     cart["items"]
                     and r["id"]
@@ -402,11 +466,32 @@ async def dialogue(text, state, call):
                     and (not old or d["spice_level"] < old["spice_level"])
                 ]
                 if choices:
-                    choice = min(choices, key=lambda d: (d["price"], d["eta"]))
+                    choices.sort(key=lambda d: (d["price"], d["eta"]))
+                    choices_all.extend(choices[:3])
+                    choice = choices_all[0]
                     break
             if not choice:
+                await send_event({"state": "SELECTION"})
                 return await suggest_alternative(
                     state, call, cart, f, qty, old, remaining_total, available
+                )
+            if profile:
+                card_dishes = [
+                    dict(d, reason=_build_reason(d, f, profile))
+                    for d in choices_all[:3]
+                ]
+                card_rests = [
+                    dict(
+                        r,
+                        cuisine=core.restaurants[r["id"]]["cuisine"],
+                        city=core.restaurants[r["id"]]["city"],
+                        is_open=core.restaurants[r["id"]]["is_open"],
+                    )
+                    for r in ordered_hits
+                    if r["id"] != skip_rid
+                ][:3]
+                await send_event(
+                    {"cards": {"restaurants": card_rests, "dishes": card_dishes}}
                 )
             await call(
                 "add_to_cart",
@@ -420,6 +505,17 @@ async def dialogue(text, state, call):
         state["filters"] = f
     result = await call("preview_order", {})
     state["approval"] = {"confirmationId": result["confirmationId"]}
+    await send_event({"state": "PREVIEW"})
+    await send_event(
+        {
+            "preview": {
+                "total": result["total"],
+                "eta": result["eta"],
+                "items": result["items"],
+                "challenge": result["total"] > 2000,
+            }
+        }
+    )
     lines = ", ".join(f"{i['quantity']} × {i['name']}" for i in result["items"])
     return f"{lines}. Total ₹{result['total']} · city estimate {result['eta']} min. Place this order? Reply yes."
 
@@ -438,11 +534,21 @@ def chat_router(owner):
             async with locks[uid]:
                 try:
                     with core.transaction() as db:
-                        state = json.loads(
-                            db.execute(
-                                "SELECT dialogue FROM users WHERE id=?", (uid,)
-                            ).fetchone()[0]
+                        row = db.execute(
+                            "SELECT dialogue, profile FROM users WHERE id=?", (uid,)
+                        ).fetchone()
+                        state = json.loads(row[0])
+                        profile = json.loads(row[1])
+                        last_order = db.execute(
+                            "SELECT snapshot FROM orders WHERE owner=? ORDER BY created DESC LIMIT 1",
+                            (uid,),
+                        ).fetchone()
+                        last_rid = (
+                            json.loads(last_order[0]).get("restaurantId")
+                            if last_order
+                            else None
                         )
+                    cid = uuid.uuid4().hex[:10]
                     base = os.getenv(
                         "TWIGGY_INTERNAL_URL",
                         f"http://127.0.0.1:{os.getenv('PORT', '8000')}",
@@ -455,16 +561,55 @@ def chat_router(owner):
                                 await session.initialize()
 
                                 async def call(name, args):
+                                    t0 = time.perf_counter()
                                     await queue.put({"tool": name})
                                     result = await session.call_tool(name, args)
+                                    ms = round((time.perf_counter() - t0) * 1000, 1)
+                                    safe_args = {
+                                        k: v
+                                        for k, v in args.items()
+                                        if k not in ("confirmationId", "challengeResponse")
+                                    }
                                     if result.isError:
+                                        await queue.put(
+                                            {
+                                                "trace": {
+                                                    "id": cid,
+                                                    "tool": name,
+                                                    "args": safe_args,
+                                                    "ms": ms,
+                                                    "status": "error",
+                                                    "count": 0,
+                                                }
+                                            }
+                                        )
                                         raise core.Denied(
                                             result.content[0].text.split(": ", 1)[-1]
                                         )
-                                    return result.structuredContent
+                                    data = result.structuredContent
+                                    await queue.put(
+                                        {
+                                            "trace": {
+                                                "id": cid,
+                                                "tool": name,
+                                                "args": safe_args,
+                                                "ms": ms,
+                                                "status": "ok",
+                                                "count": _result_count(name, data),
+                                            }
+                                        }
+                                    )
+                                    return data
 
                                 try:
-                                    reply = await dialogue(body.message, state, call)
+                                    reply = await dialogue(
+                                        body.message,
+                                        state,
+                                        call,
+                                        emit=queue.put,
+                                        last_restaurant_id=last_rid,
+                                        profile=profile,
+                                    )
                                 except core.Denied as exc:
                                     reply = str(exc)
                                 cart = await call("view_cart", {})

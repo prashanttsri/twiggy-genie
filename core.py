@@ -175,6 +175,8 @@ def cart_view(cart):
         }
         for k, q in cart.items()
     ]
+    rid = dishes[next(iter(cart))]["restaurant_id"] if cart else None
+    rname = restaurants[rid]["name"] if rid else None
     return {
         "items": lines,
         "total": sum(x["price"] * x["quantity"] for x in lines),
@@ -185,7 +187,24 @@ def cart_view(cart):
             ),
             default=0,
         ),
+        "restaurantId": rid,
+        "restaurantName": rname,
     }
+
+
+def clear_cart(uid):
+    with transaction() as db:
+        db.execute("UPDATE users SET cart='{}',preview=NULL WHERE id=?", (uid,))
+        p = json.loads(
+            db.execute("SELECT profile FROM users WHERE id=?", (uid,)).fetchone()[0]
+        )
+    return dict(cart_view({}), budget=p["budget"])
+
+
+def reset_dialogue(uid):
+    with transaction() as db:
+        db.execute("UPDATE users SET dialogue='{}' WHERE id=?", (uid,))
+    return {"status": "ok"}
 
 
 def validate(cart, p):

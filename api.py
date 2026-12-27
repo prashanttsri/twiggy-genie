@@ -48,6 +48,8 @@ class Cart(BaseModel):
     items: list[Line]
     total: int
     eta: int
+    restaurantId: str | None = None
+    restaurantName: str | None = None
 
 
 class Preview(Cart):
@@ -272,6 +274,16 @@ def cart():
     return view_cart()
 
 
+@app.delete("/api/cart")
+def empty_cart():
+    return core.clear_cart(owner.get())
+
+
+@app.post("/api/chat/reset")
+def reset_chat():
+    return core.reset_dialogue(owner.get())
+
+
 @app.get("/api/restaurants")
 def restaurants(
     cuisine: str | None = None,
@@ -325,7 +337,7 @@ def list_orders():
     uid = owner.get()
     with core.transaction() as db:
         rows = db.execute(
-            "SELECT id, snapshot, status, created FROM orders WHERE owner=? ORDER BY created DESC LIMIT 5",
+            "SELECT id, snapshot, status, created FROM orders WHERE owner=? ORDER BY created DESC LIMIT 10",
             (uid,),
         ).fetchall()
     results = []
@@ -337,6 +349,8 @@ def list_orders():
                 "status": row["status"],
                 "total": snap["total"],
                 "eta": snap["eta"],
+                "restaurantName": snap.get("restaurantName"),
+                "created": row["created"],
                 "items": snap["items"],
             }
         )
