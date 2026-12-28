@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a bug in Twiggy Genie commerce, MCP server, Genie agent, or UI.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly. Do NOT include API keys, bearer tokens, passwords, or private data.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Create a token via POST /api/eval/token with ...
+        2. Call tool / send message ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected component
+      options:
+        - Commerce API / core.py
+        - MCP server (/mcp)
+        - Genie agent (genie.py)
+        - Web UI (web/)
+        - Evaluation harness (evaluate.py / verify.py)
+        - Deployment / Docker
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: e.g. Local Python 3.14 / Render live URL / MCP Inspector

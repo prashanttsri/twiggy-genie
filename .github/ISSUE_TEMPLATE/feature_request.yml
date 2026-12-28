@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest an improvement while preserving MCP and evaluator contracts.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem would this solve for users or MCP client integrators?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: checkboxes
+    id: contracts
+    attributes:
+      label: Contract compatibility
+      options:
+        - label: Preserves POST /api/eval/token and /mcp bearer-auth contract
+        - label: Preserves the 8 required MCP tool names and schemas
+        - label: Keeps safety guardrails enforced in server-side code (core.py)
