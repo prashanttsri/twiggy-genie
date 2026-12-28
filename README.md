@@ -2,6 +2,10 @@
 
 Order food through a browser conversation or a remote MCP client. Both use the same eight tools and the same server-side commerce rules. The v1 seed includes 120 restaurants, 3,000 dishes, six cities and 40 evaluation cases.
 
+## License
+The source code of this project is licensed under the MIT License.
+See the [LICENSE](LICENSE) file for details.
+
 ## Live Demo
 
 - **Web App (Genie):** https://twiggy-genie-stvq.onrender.com
