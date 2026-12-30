@@ -1,5 +1,11 @@
 # Twiggy Genie
 
+[![CI](https://github.com/prashanttsri/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/prashanttsri/twiggy-genie/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB.svg)](https://www.python.org/)
+[![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-10B981.svg)](https://modelcontextprotocol.io/)
+[![Live Demo](https://img.shields.io/badge/Demo-Render-F97316.svg)](https://twiggy-genie-stvq.onrender.com)
+
 An open-source food-ordering commerce backend, remote **Model Context Protocol (MCP)** server, and conversational web agent (**Genie**) designed so users can order food safely from any MCP-compatible AI assistant or directly in the browser.
 
 Both external MCP clients and Genie call the exact same eight bearer-authenticated tools over Streamable HTTP (`/mcp`) and share deterministic server-side guardrails for diet, allergens, budget, closed restaurants, prompt-injection defense, and explicit order confirmation.
